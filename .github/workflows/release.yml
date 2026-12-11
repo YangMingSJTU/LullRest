@@ -5,32 +5,30 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "Optional version tag (e.g. v0.1.0) when triggering manually"
-        required: false
-        default: "v0.1.0"
 
 permissions:
   contents: write
 
 jobs:
-  publish-tauri:
+  build:
     strategy:
       fail-fast: false
       matrix:
         include:
           - platform: windows-latest
             rust_target: x86_64-pc-windows-msvc
-            args: ""
+            bundle: nsis
+            args: "--bundles nsis"
             artifact_name: lullrest-windows-x64
           - platform: macos-latest
             rust_target: aarch64-apple-darwin
-            args: "--target aarch64-apple-darwin"
+            bundle: dmg
+            args: "--target aarch64-apple-darwin --bundles dmg"
             artifact_name: lullrest-macos-arm64
           - platform: macos-latest
             rust_target: x86_64-apple-darwin
-            args: "--target x86_64-apple-darwin"
+            bundle: dmg
+            args: "--target x86_64-apple-darwin --bundles dmg"
             artifact_name: lullrest-macos-x64
 
     runs-on: ${{ matrix.platform }}
@@ -57,66 +55,71 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Build and publish Tauri installers (on tag push)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tagName: ${{ github.ref_name }}
-          releaseName: "轻息 · LullRest ${{ github.ref_name }}"
-          releaseBody: |
-            ## 轻息 · LullRest ${{ github.ref_name }}
-
-            ### 下载说明
-            - **Windows (x64)**：下载 `*_x64-setup.exe` 或 `*_x64_*.msi` 安装包
-            - **macOS (Apple Silicon M1/M2/M3/M4)**：下载 `*_aarch64.dmg`
-            - **macOS (Intel)**：下载 `*_x64.dmg`
-
-            > 注：开源版本暂未购买商业签名证书，macOS 首次打开若提示“无法验证开发者”，请在「系统设置 → 隐私与安全性」中选择“仍要打开”，或在终端执行 `xattr -cr /Applications/LullRest.app`。
-          releaseDraft: false
-          prerelease: false
-          args: ${{ matrix.args }}
-
-      - name: Upload stable Windows download aliases
-        if: startsWith(github.ref, 'refs/tags/v') && matrix.platform == 'windows-latest'
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          $exe = Get-ChildItem "src-tauri/target/release/bundle/nsis/*_x64-setup.exe" | Select-Object -First 1
-          $msi = Get-ChildItem "src-tauri/target/release/bundle/msi/*_x64_*.msi" | Select-Object -First 1
-          Copy-Item $exe.FullName "LullRest-Windows-x64-setup.exe" -Force
-          Copy-Item $msi.FullName "LullRest-Windows-x64.msi" -Force
-          gh release upload "${{ github.ref_name }}" LullRest-Windows-x64-setup.exe LullRest-Windows-x64.msi --clobber
-
-      - name: Upload stable macOS download aliases
-        if: startsWith(github.ref, 'refs/tags/v') && matrix.platform == 'macos-latest'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if [ "${{ matrix.rust_target }}" = "aarch64-apple-darwin" ]; then
-            DMG=$(ls src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*_aarch64.dmg | head -n 1)
-            cp "$DMG" LullRest-macOS-AppleSilicon.dmg
-            gh release upload "${{ github.ref_name }}" LullRest-macOS-AppleSilicon.dmg --clobber
-          else
-            DMG=$(ls src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*_x64.dmg | head -n 1)
-            cp "$DMG" LullRest-macOS-Intel.dmg
-            gh release upload "${{ github.ref_name }}" LullRest-macOS-Intel.dmg --clobber
-          fi
-
-      - name: Build installers (manual workflow_dispatch)
-        if: github.event_name == 'workflow_dispatch'
+      - name: Build Tauri installer
         run: npx tauri build ${{ matrix.args }}
 
-      - name: Upload build artifacts (manual workflow_dispatch)
-        if: github.event_name == 'workflow_dispatch'
+      - name: Stage Windows installer
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+          $exe = Get-ChildItem "src-tauri/target/release/bundle/nsis/*_x64-setup.exe" | Select-Object -First 1
+          Copy-Item $exe.FullName "release-assets/LullRest-Windows-x64-setup.exe" -Force
+
+      - name: Stage macOS installer
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        run: |
+          mkdir -p release-assets
+          if [ "${{ matrix.rust_target }}" = "aarch64-apple-darwin" ]; then
+            DMG=$(ls src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*_aarch64.dmg | head -n 1)
+            cp "$DMG" release-assets/LullRest-macOS-AppleSilicon.dmg
+          else
+            DMG=$(ls src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*_x64.dmg | head -n 1)
+            cp "$DMG" release-assets/LullRest-macOS-Intel.dmg
+          fi
+
+      - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact_name }}
-          path: |
-            src-tauri/target/**/release/bundle/nsis/*.exe
-            src-tauri/target/**/release/bundle/msi/*.msi
-            src-tauri/target/**/release/bundle/dmg/*.dmg
-          if-no-files-found: warn
+          path: release-assets/*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download built installers
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Publish GitHub Release with core installers
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.ref_name }}"
+          printf '%s\n' \
+            "## 轻息 · LullRest ${TAG}" \
+            "" \
+            "### 安装包下载" \
+            '- **Windows (x64)**：`LullRest-Windows-x64-setup.exe`' \
+            '- **macOS (Apple Silicon M1–M4)**：`LullRest-macOS-AppleSilicon.dmg`' \
+            '- **macOS (Intel)**：`LullRest-macOS-Intel.dmg`' \
+            "" \
+            '> 注：开源版本暂未配置 Apple 商业签名，macOS 首次打开若提示“无法验证开发者”，可在「系统设置 → 隐私与安全性」中选择仍要打开，或在终端执行：' \
+            '> `xattr -cr /Applications/LullRest.app`' \
+            > release_notes.md
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+            gh release edit "$TAG" --notes-file release_notes.md --latest
+          else
+            gh release create "$TAG" release-assets/* \
+              --title "轻息 · LullRest ${TAG}" \
+              --notes-file release_notes.md \
+              --latest
+          fi

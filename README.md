@@ -22,7 +22,7 @@
 
 | 平台 | 适用设备 | 安装包直链（始终指向最新正式版） |
 | :--- | :--- | :--- |
-| **Windows** | Windows 10 / 11 (x64) | [**下载安装程序 (.exe 推荐)**](https://github.com/YangMingSJTU/LullRest/releases/latest/download/LullRest-Windows-x64-setup.exe) · [MSI 安装包 (.msi)](https://github.com/YangMingSJTU/LullRest/releases/latest/download/LullRest-Windows-x64.msi) |
+| **Windows** | Windows 10 / 11 (x64) | [**下载安装程序 (.exe)**](https://github.com/YangMingSJTU/LullRest/releases/latest/download/LullRest-Windows-x64-setup.exe) |
 | **macOS** | Apple Silicon (M1 / M2 / M3 / M4) | [**下载 DMG (arm64)**](https://github.com/YangMingSJTU/LullRest/releases/latest/download/LullRest-macOS-AppleSilicon.dmg) |
 | **macOS** | Intel 芯片 Mac (x64) | [**下载 DMG (x64)**](https://github.com/YangMingSJTU/LullRest/releases/latest/download/LullRest-macOS-Intel.dmg) |
 
@@ -74,7 +74,7 @@
 
 点击上方直链即可直接下载最新版，也可前往 [**Releases 页面**](https://github.com/YangMingSJTU/LullRest/releases/latest) 选择对应安装包：
 
-- **Windows (x64)**：[LullRest-Windows-x64-setup.exe](https://github.com/YangMingSJTU/LullRest/releases/latest/download/LullRest-Windows-x64-setup.exe) / [LullRest-Windows-x64.msi](https://github.com/YangMingSJTU/LullRest/releases/latest/download/LullRest-Windows-x64.msi)
+- **Windows (x64)**：[LullRest-Windows-x64-setup.exe](https://github.com/YangMingSJTU/LullRest/releases/latest/download/LullRest-Windows-x64-setup.exe)
 - **macOS (Apple Silicon)**：[LullRest-macOS-AppleSilicon.dmg](https://github.com/YangMingSJTU/LullRest/releases/latest/download/LullRest-macOS-AppleSilicon.dmg)
 - **macOS (Intel)**：[LullRest-macOS-Intel.dmg](https://github.com/YangMingSJTU/LullRest/releases/latest/download/LullRest-macOS-Intel.dmg)
 
