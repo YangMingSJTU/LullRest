@@ -74,9 +74,37 @@ jobs:
             - **macOS (Intel)**：下载 `*_x64.dmg`
 
             > 注：开源版本暂未购买商业签名证书，macOS 首次打开若提示“无法验证开发者”，请在「系统设置 → 隐私与安全性」中选择“仍要打开”，或在终端执行 `xattr -cr /Applications/LullRest.app`。
-          releaseDraft: true
+          releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
+
+      - name: Upload stable Windows download aliases
+        if: startsWith(github.ref, 'refs/tags/v') && matrix.platform == 'windows-latest'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $exe = Get-ChildItem "src-tauri/target/release/bundle/nsis/*_x64-setup.exe" | Select-Object -First 1
+          $msi = Get-ChildItem "src-tauri/target/release/bundle/msi/*_x64_*.msi" | Select-Object -First 1
+          Copy-Item $exe.FullName "LullRest-Windows-x64-setup.exe" -Force
+          Copy-Item $msi.FullName "LullRest-Windows-x64.msi" -Force
+          gh release upload "${{ github.ref_name }}" LullRest-Windows-x64-setup.exe LullRest-Windows-x64.msi --clobber
+
+      - name: Upload stable macOS download aliases
+        if: startsWith(github.ref, 'refs/tags/v') && matrix.platform == 'macos-latest'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ matrix.rust_target }}" = "aarch64-apple-darwin" ]; then
+            DMG=$(ls src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*_aarch64.dmg | head -n 1)
+            cp "$DMG" LullRest-macOS-AppleSilicon.dmg
+            gh release upload "${{ github.ref_name }}" LullRest-macOS-AppleSilicon.dmg --clobber
+          else
+            DMG=$(ls src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*_x64.dmg | head -n 1)
+            cp "$DMG" LullRest-macOS-Intel.dmg
+            gh release upload "${{ github.ref_name }}" LullRest-macOS-Intel.dmg --clobber
+          fi
 
       - name: Build installers (manual workflow_dispatch)
         if: github.event_name == 'workflow_dispatch'

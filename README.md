@@ -8,13 +8,30 @@
 
 *Gentle, science-based eye care & movement breaks for Windows and macOS.*
 
-[![Release](https://img.shields.io/github/v/release/YangMingSJTU/LullRest?style=flat-square&color=1f2329&label=Release)](https://github.com/YangMingSJTU/LullRest/releases)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS-1f2329?style=flat-square)](https://github.com/YangMingSJTU/LullRest/releases)
+[![Release](https://img.shields.io/github/v/release/YangMingSJTU/LullRest?style=flat-square&color=1f2329&label=Latest%20Release)](https://github.com/YangMingSJTU/LullRest/releases/latest)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS-1f2329?style=flat-square)](https://github.com/YangMingSJTU/LullRest/releases/latest)
 [![License](https://img.shields.io/github/license/YangMingSJTU/LullRest?style=flat-square&color=1f2329)](LICENSE)
 
-[**下载最新版本**](https://github.com/YangMingSJTU/LullRest/releases) · [**核心特色**](#核心特色) · [**科学节律**](#科学健康节律) · [**快捷键**](#全局快捷键)
+[**立即下载**](#立即下载最新版本) · [**核心特色**](#核心特色) · [**科学节律**](#科学健康节律) · [**快捷键**](#全局快捷键)
 
 </div>
+
+---
+
+## 立即下载（最新版本）
+
+| 平台 | 适用设备 | 安装包直链（始终指向最新正式版） |
+| :--- | :--- | :--- |
+| **Windows** | Windows 10 / 11 (x64) | [**下载安装程序 (.exe 推荐)**](https://github.com/YangMingSJTU/LullRest/releases/latest/download/LullRest-Windows-x64-setup.exe) · [MSI 安装包 (.msi)](https://github.com/YangMingSJTU/LullRest/releases/latest/download/LullRest-Windows-x64.msi) |
+| **macOS** | Apple Silicon (M1 / M2 / M3 / M4) | [**下载 DMG (arm64)**](https://github.com/YangMingSJTU/LullRest/releases/latest/download/LullRest-macOS-AppleSilicon.dmg) |
+| **macOS** | Intel 芯片 Mac (x64) | [**下载 DMG (x64)**](https://github.com/YangMingSJTU/LullRest/releases/latest/download/LullRest-macOS-Intel.dmg) |
+
+> 查看完整更新日志与全部历史版本：[Releases Latest](https://github.com/YangMingSJTU/LullRest/releases/latest)
+>
+> **macOS 首次打开提示**：由于开源版本暂未配置 Apple 商业签名，首次启动如提示“无法验证开发者”，可在「系统设置 → 隐私与安全性」中选择仍要打开，或在终端执行：
+> ```bash
+> xattr -cr /Applications/LullRest.app
+> ```
 
 ---
 
@@ -55,16 +72,11 @@
 
 ## 下载安装
 
-前往 [**Releases 页面**](https://github.com/YangMingSJTU/LullRest/releases) 下载对应平台安装包：
+点击上方直链即可直接下载最新版，也可前往 [**Releases 页面**](https://github.com/YangMingSJTU/LullRest/releases/latest) 选择对应安装包：
 
-- **Windows**：`LullRest_*_x64-setup.exe` 或 `.msi`
-- **macOS (Apple Silicon)**：`LullRest_*_aarch64.dmg`
-- **macOS (Intel)**：`LullRest_*_x64.dmg`
-
-> **macOS 首次打开提示**：由于开源版本未配置 Apple 商业签名，首次启动如提示“无法验证开发者”，可在「系统设置 → 隐私与安全性」中选择仍要打开，或在终端执行：
-> ```bash
-> xattr -cr /Applications/LullRest.app
-> ```
+- **Windows (x64)**：[LullRest-Windows-x64-setup.exe](https://github.com/YangMingSJTU/LullRest/releases/latest/download/LullRest-Windows-x64-setup.exe) / [LullRest-Windows-x64.msi](https://github.com/YangMingSJTU/LullRest/releases/latest/download/LullRest-Windows-x64.msi)
+- **macOS (Apple Silicon)**：[LullRest-macOS-AppleSilicon.dmg](https://github.com/YangMingSJTU/LullRest/releases/latest/download/LullRest-macOS-AppleSilicon.dmg)
+- **macOS (Intel)**：[LullRest-macOS-Intel.dmg](https://github.com/YangMingSJTU/LullRest/releases/latest/download/LullRest-macOS-Intel.dmg)
 
 ---
 
