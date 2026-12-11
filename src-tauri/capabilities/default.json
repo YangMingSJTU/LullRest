@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capability for LullRest main panel, tray popover, multi-monitor overlays, and preview capsules",
+  "windows": ["main", "tray-menu", "overlay-*", "capsule-*"],
+  "permissions": [
+    "core:default",
+    "core:event:default",
+    "core:window:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-minimize",
+    "core:window:allow-close",
+    "core:window:allow-hide",
+    "core:webview:default",
+    "global-shortcut:default"
+  ]
+}

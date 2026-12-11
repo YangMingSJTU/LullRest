@@ -1,0 +1,330 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body,
+#root {
+  width: 100vw;
+  height: 100vh;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lull-stage {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lull-stage.is-interactive {
+  pointer-events: auto;
+}
+
+/* Layer 1: Pure-GPU gray-black edge vignette (never animates box-shadow) */
+.lull-vignette {
+  position: absolute;
+  inset: -4%;
+  will-change: transform, opacity;
+  background:
+    radial-gradient(
+      ellipse 70% 70% at 50% 50%,
+      rgba(8, 9, 12, 0) 40%,
+      rgba(8, 9, 12, 0.42) 72%,
+      rgba(5, 6, 8, 0.90) 100%
+    ),
+    linear-gradient(to bottom, rgba(6, 7, 10, 0.62) 0%, rgba(6, 7, 10, 0) 14%, rgba(6, 7, 10, 0) 86%, rgba(6, 7, 10, 0.62) 100%),
+    linear-gradient(to right, rgba(6, 7, 10, 0.58) 0%, rgba(6, 7, 10, 0) 12%, rgba(6, 7, 10, 0) 88%, rgba(6, 7, 10, 0.58) 100%);
+  opacity: 0;
+  transform: scale(1.06);
+  transition: opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1), transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Blink cue: gentle inward gray-black vignette sweep (~1.85s) */
+.lull-vignette.is-blink {
+  transition: none;
+  animation: lull-blink-sweep 1.85s cubic-bezier(0.37, 0, 0.25, 1) forwards;
+}
+
+@keyframes lull-blink-sweep {
+  0% {
+    opacity: 0;
+    transform: scale(1.08);
+  }
+  32% {
+    opacity: var(--vignette-peak, 0.78);
+    transform: scale(1.0);
+  }
+  56% {
+    opacity: calc(var(--vignette-peak, 0.78) * 0.9);
+    transform: scale(1.006);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.07);
+  }
+}
+
+/* Preview stage: progressive edge darkening with slow breathing pulse */
+.lull-vignette.is-preview {
+  opacity: var(--preview-opacity, 0.55);
+  transform: scale(var(--preview-scale, 1.02));
+  transition: opacity 0.95s linear, transform 0.95s linear;
+}
+
+.lull-vignette-pulse {
+  position: absolute;
+  inset: -4%;
+  will-change: transform, opacity;
+  background: radial-gradient(
+    ellipse 64% 64% at 50% 50%,
+    rgba(6, 7, 10, 0) 36%,
+    rgba(6, 7, 10, 0.45) 75%,
+    rgba(4, 5, 7, 0.85) 100%
+  );
+  opacity: 0;
+  pointer-events: none;
+}
+
+.lull-vignette-pulse.is-active {
+  animation: lull-preview-breathe 3.2s ease-in-out infinite;
+}
+
+@keyframes lull-preview-breathe {
+  0%,
+  100% {
+    opacity: 0.14;
+    transform: scale(1.03);
+  }
+  50% {
+    opacity: 0.46;
+    transform: scale(0.985);
+  }
+}
+
+/* Resting vignette closes fully inward */
+.lull-vignette.is-resting {
+  opacity: 1;
+  transform: scale(0.92);
+  transition: opacity 1.1s cubic-bezier(0.22, 1, 0.36, 1), transform 1.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lull-vignette.is-dismissing {
+  opacity: 0;
+  transform: scale(1.08);
+  transition: opacity 0.72s cubic-bezier(0.4, 0, 0.2, 1), transform 0.72s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Layer 2: Fullscreen soft charcoal dimming veil */
+.lull-veil {
+  position: absolute;
+  inset: 0;
+  will-change: opacity, transform;
+  background: radial-gradient(
+    circle at 50% 44%,
+    rgba(24, 25, 30, 0.93) 0%,
+    rgba(11, 12, 15, 0.97) 64%,
+    rgba(5, 6, 8, 1) 100%
+  );
+  opacity: 0;
+  transform: scale(1.02);
+  transition: opacity 1.15s cubic-bezier(0.22, 1, 0.36, 1), transform 1.15s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lull-veil.is-resting {
+  opacity: var(--dim-opacity, 0.9);
+  transform: scale(1);
+}
+
+.lull-veil.is-dismissing {
+  opacity: 0;
+  transform: scale(1.015);
+  transition: opacity 0.72s cubic-bezier(0.4, 0, 0.2, 1), transform 0.72s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Layer 3: Centered rest guidance UI */
+.lull-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  text-align: center;
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.2s, transform 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.2s;
+  pointer-events: none;
+}
+
+.lull-center.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.lull-center.is-dismissing {
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+  pointer-events: none;
+}
+
+.lull-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: rgba(235, 237, 240, 0.78);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  margin-bottom: 28px;
+}
+
+.lull-badge.is-long {
+  color: rgba(242, 235, 224, 0.85);
+  border-color: rgba(242, 235, 224, 0.14);
+}
+
+.lull-ring-wrap {
+  position: relative;
+  width: 196px;
+  height: 196px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 28px;
+}
+
+.lull-ring-halo {
+  position: absolute;
+  inset: 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  animation: lull-ring-breathe 4.4s ease-in-out infinite;
+}
+
+@keyframes lull-ring-breathe {
+  0%,
+  100% {
+    transform: scale(0.97);
+    opacity: 0.25;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.7;
+  }
+}
+
+.lull-ring-svg {
+  width: 196px;
+  height: 196px;
+  transform: rotate(-90deg);
+}
+
+.lull-ring-track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.09);
+  stroke-width: 3;
+}
+
+.lull-ring-progress {
+  fill: none;
+  stroke: rgba(235, 238, 242, 0.82);
+  stroke-width: 3;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.9s linear;
+}
+
+.lull-ring-progress.is-long {
+  stroke: rgba(240, 232, 218, 0.86);
+}
+
+.lull-timer-text {
+  position: absolute;
+  font-size: 44px;
+  font-weight: 300;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  color: rgba(244, 245, 247, 0.94);
+}
+
+.lull-title {
+  margin: 0 0 10px;
+  font-size: 28px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: rgba(245, 246, 248, 0.94);
+}
+
+.lull-title.is-long {
+  color: rgba(248, 244, 236, 0.95);
+}
+
+.lull-subtitle {
+  margin: 0 0 36px;
+  font-size: 15px;
+  letter-spacing: 0.02em;
+  color: rgba(206, 210, 218, 0.72);
+}
+
+.lull-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+}
+
+.lull-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(236, 238, 242, 0.86);
+  padding: 9px 18px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, opacity 0.25s ease, transform 0.15s ease;
+}
+
+.lull-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.lull-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.lull-btn:disabled {
+  opacity: 0.34;
+  cursor: not-allowed;
+}
+
+.lull-btn-ghost {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.09);
+  color: rgba(210, 214, 222, 0.7);
+}
+
+.lull-strict-note {
+  font-size: 13px;
+  color: rgba(186, 192, 202, 0.54);
+  letter-spacing: 0.02em;
+}

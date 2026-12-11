@@ -1,0 +1,234 @@
+mod overlay;
+mod scheduler;
+mod shortcuts;
+mod state;
+mod store;
+mod system;
+mod tray;
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::{AppHandle, Manager, RunEvent, State, WindowEvent};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+
+use scheduler::AppScheduler;
+use state::{AppConfig, AppSnapshot, BreakKind};
+
+static BOOTSTRAPPED: AtomicBool = AtomicBool::new(false);
+
+#[tauri::command]
+fn get_snapshot(scheduler: State<'_, AppScheduler>) -> AppSnapshot {
+    scheduler.snapshot()
+}
+
+#[tauri::command]
+async fn trigger_blink(app: AppHandle, scheduler: State<'_, AppScheduler>) -> Result<(), ()> {
+    scheduler.trigger_blink(&app);
+    Ok(())
+}
+
+#[tauri::command]
+async fn trigger_preview(
+    app: AppHandle,
+    scheduler: State<'_, AppScheduler>,
+    kind: BreakKind,
+) -> Result<(), ()> {
+    scheduler.trigger_preview(&app, kind);
+    Ok(())
+}
+
+#[tauri::command]
+async fn trigger_rest_now(
+    app: AppHandle,
+    scheduler: State<'_, AppScheduler>,
+    kind: BreakKind,
+) -> Result<(), ()> {
+    scheduler.trigger_rest_now(&app, kind);
+    Ok(())
+}
+
+#[tauri::command]
+fn snooze_break(app: AppHandle, scheduler: State<'_, AppScheduler>) {
+    scheduler.snooze(&app);
+}
+
+#[tauri::command]
+fn skip_rest(app: AppHandle, scheduler: State<'_, AppScheduler>, force: Option<bool>) {
+    scheduler.skip_rest(&app, force.unwrap_or(false));
+}
+
+#[tauri::command]
+fn extend_rest(app: AppHandle, scheduler: State<'_, AppScheduler>, extra_sec: u32) {
+    scheduler.extend_rest(&app, extra_sec);
+}
+
+#[tauri::command]
+fn toggle_pause(app: AppHandle, scheduler: State<'_, AppScheduler>) {
+    scheduler.toggle_pause(&app);
+}
+
+#[tauri::command]
+fn pause_for_minutes(app: AppHandle, scheduler: State<'_, AppScheduler>, minutes: Option<u32>) {
+    scheduler.pause_for_minutes(&app, minutes);
+}
+
+#[tauri::command]
+fn resume_timer(app: AppHandle, scheduler: State<'_, AppScheduler>) {
+    scheduler.resume(&app);
+}
+
+#[tauri::command]
+fn update_config(app: AppHandle, scheduler: State<'_, AppScheduler>, config: AppConfig) {
+    scheduler.update_config(&app, config);
+}
+
+#[tauri::command]
+async fn open_main_page(app: AppHandle, page: Option<String>) -> Result<(), ()> {
+    overlay::open_main_page(&app, page.as_deref().unwrap_or("home"));
+    Ok(())
+}
+
+#[tauri::command]
+fn take_pending_page() -> Option<String> {
+    overlay::take_pending_main_page()
+}
+
+#[tauri::command]
+fn hide_tray_menu(app: AppHandle) {
+    overlay::hide_tray_menu(&app);
+}
+
+#[tauri::command]
+fn get_autostart_enabled(app: AppHandle) -> bool {
+    app.autolaunch().is_enabled().unwrap_or(false)
+}
+
+#[tauri::command]
+fn set_autostart_enabled(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    let autolaunch = app.autolaunch();
+    let res = if enabled {
+        autolaunch.enable()
+    } else {
+        autolaunch.disable()
+    };
+    res.map_err(|e| e.to_string())?;
+    Ok(autolaunch.is_enabled().unwrap_or(enabled))
+}
+
+#[tauri::command]
+fn quit_app(app: AppHandle, scheduler: State<'_, AppScheduler>) {
+    scheduler.persist_stats(&app);
+    tray::ALLOW_EXIT.store(true, Ordering::SeqCst);
+    app.exit(0);
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            Some(vec!["--autostart"]),
+        ))
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, shortcut, event| {
+                    shortcuts::handle_shortcut_event(app, shortcut, event.state());
+                })
+                .build(),
+        )
+        .setup(|app| {
+            // Keep setup strictly non-blocking: load persisted config & today's stats only.
+            let handle = app.handle();
+            let config = store::load_config(handle);
+            let stats = store::load_today_stats(handle);
+            let scheduler = AppScheduler::new_with_data(config, stats, 1);
+            app.manage(scheduler);
+            Ok(())
+        })
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { api, .. } => {
+                // Main window destroys itself to free WebView memory; auxiliary windows hide.
+                let label = window.label();
+                if label == "tray-menu"
+                    || label.starts_with("overlay-")
+                    || label.starts_with("capsule-")
+                {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+            WindowEvent::Focused(false) => {
+                if window.label() == "tray-menu" && overlay::should_hide_tray_menu_on_blur() {
+                    let _ = window.hide();
+                }
+            }
+            _ => {}
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_snapshot,
+            trigger_blink,
+            trigger_preview,
+            trigger_rest_now,
+            snooze_break,
+            skip_rest,
+            extend_rest,
+            toggle_pause,
+            pause_for_minutes,
+            resume_timer,
+            update_config,
+            open_main_page,
+            take_pending_page,
+            hide_tray_menu,
+            get_autostart_enabled,
+            set_autostart_enabled,
+            quit_app,
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building LullRest application");
+
+    app.run(|app_handle, event| match event {
+        RunEvent::Ready => {
+            if !BOOTSTRAPPED.swap(true, Ordering::SeqCst) {
+                let handle = app_handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    let launched_via_autostart = std::env::args().any(|arg| arg == "--autostart");
+                    if launched_via_autostart {
+                        // Destroy main window on boot autostart to minimize background memory usage
+                        if let Some(win) = handle.get_webview_window("main") {
+                            let _ = win.destroy();
+                        }
+                    } else {
+                        overlay::style_main_window(&handle);
+                        if let Some(win) = handle.get_webview_window("main") {
+                            let _ = win.show();
+                            let _ = win.set_focus();
+                        }
+                    }
+
+                    let scheduler = handle.state::<AppScheduler>().inner().clone();
+                    let initial_snap = scheduler.snapshot();
+
+                    if let Err(err) = tray::setup_tray(&handle, &initial_snap) {
+                        eprintln!("[LullRest] Failed to setup system tray: {}", err);
+                    }
+
+                    shortcuts::register_default_shortcuts(&handle);
+                    overlay::ensure_tray_menu_window(&handle);
+
+                    let monitor_count = overlay::ensure_monitor_windows(&handle);
+                    println!(
+                        "[LullRest] Multi-monitor overlays initialized ({} monitors).",
+                        monitor_count
+                    );
+                    scheduler.set_monitor_count(&handle, monitor_count);
+                    scheduler.start_ticker(handle.clone());
+                });
+            }
+        }
+        RunEvent::ExitRequested { api, .. } => {
+            if !tray::ALLOW_EXIT.load(Ordering::SeqCst) {
+                api.prevent_exit();
+            }
+        }
+        _ => {}
+    });
+}
