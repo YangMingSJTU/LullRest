@@ -19,12 +19,13 @@ mod imp {
     };
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
     use windows_sys::Win32::UI::Shell::{
-        SHQueryUserNotificationState, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
+        SHQueryUserNotificationState, ShellExecuteW, QUNS_PRESENTATION_MODE,
+        QUNS_RUNNING_D3D_FULL_SCREEN,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect,
-        GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, GWL_STYLE, WS_CAPTION,
-        WS_THICKFRAME,
+        GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, GWL_STYLE, SW_SHOWNORMAL,
+        WS_CAPTION, WS_THICKFRAME,
     };
 
     fn to_wide_null(s: &str) -> Vec<u16> {
@@ -236,6 +237,26 @@ mod imp {
             format!("{:04}-{:02}-{:02}", st.wYear, st.wMonth, st.wDay)
         }
     }
+
+    pub fn open_url(url: &str) -> Result<(), String> {
+        let op = to_wide_null("open");
+        let target = to_wide_null(url);
+        let ret = unsafe {
+            ShellExecuteW(
+                std::ptr::null_mut(),
+                op.as_ptr(),
+                target.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                SW_SHOWNORMAL,
+            )
+        };
+        if (ret as isize) > 32 {
+            Ok(())
+        } else {
+            Err(format!("Failed to open URL (code {})", ret as isize))
+        }
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -314,6 +335,14 @@ mod imp {
         }
         format!("day-{}", secs / 86_400)
     }
+
+    pub fn open_url(url: &str) -> Result<(), String> {
+        std::process::Command::new("open")
+            .arg(url)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
@@ -349,6 +378,14 @@ mod imp {
             .unwrap_or(0);
         format!("day-{}", secs / 86_400)
     }
+
+    pub fn open_url(url: &str) -> Result<(), String> {
+        std::process::Command::new("xdg-open")
+            .arg(url)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
 }
 
 pub use imp::SingleInstanceGuard;
@@ -367,4 +404,12 @@ pub fn is_fullscreen_or_dnd_active() -> bool {
 
 pub fn local_date_key() -> String {
     imp::local_date_key()
+}
+
+pub fn open_external_url(url: &str) -> Result<(), String> {
+    const ALLOWED_REPO: &str = "https://github.com/YangMingSJTU/LullRest";
+    if url != ALLOWED_REPO && !url.starts_with("https://github.com/YangMingSJTU/LullRest/") {
+        return Err("URL not allowed".to_string());
+    }
+    imp::open_url(url)
 }

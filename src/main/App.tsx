@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { type MouseEvent, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
@@ -8,11 +8,12 @@ import { useAppSnapshot, useSyncTheme } from "../shared/hooks";
 import { getMessages, resolveLanguage } from "../shared/i18n";
 import { presentAppState } from "../shared/statePresenter";
 import { AppConfig, EVENT_NAVIGATE } from "../shared/types";
+import { AboutView } from "./AboutView";
 import { TopTabButton } from "./components";
 import { FocusView } from "./FocusView";
 import { SettingsView } from "./SettingsView";
 
-type NavPage = "home" | "settings";
+type NavPage = "home" | "settings" | "about";
 
 export function App() {
   const [snapshot, setSnapshot] = useAppSnapshot();
@@ -25,7 +26,7 @@ export function App() {
     let active = true;
     invoke<string | null>("take_pending_page")
       .then((target) => {
-        if (active && (target === "home" || target === "settings")) {
+        if (active && (target === "home" || target === "settings" || target === "about")) {
           setPage(target);
         }
       })
@@ -39,7 +40,7 @@ export function App() {
 
     const unlistenNavPromise = listen<string>(EVENT_NAVIGATE, (event) => {
       const target = event.payload;
-      if (active && (target === "home" || target === "settings")) {
+      if (active && (target === "home" || target === "settings" || target === "about")) {
         setPage(target);
       }
     });
@@ -71,6 +72,30 @@ export function App() {
       .catch(() => setAutostart(!next));
   };
 
+  const handleBackgroundMouseDown = (e: MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+
+    if (
+      target.closest(
+        "button, input, select, textarea, a, [role='button'], [role='switch'], [data-no-drag]",
+      )
+    ) {
+      return;
+    }
+
+    const scrollHost = target.closest(".overflow-y-auto");
+    if (scrollHost) {
+      const rect = scrollHost.getBoundingClientRect();
+      if (e.clientX >= rect.right - 10) {
+        return;
+      }
+    }
+
+    void getCurrentWebviewWindow().startDragging();
+  };
+
   if (!snapshot) {
     return (
       <div className="flex h-full items-center justify-center bg-[var(--win-bg)] text-xs text-[var(--text-tertiary)]">
@@ -82,13 +107,17 @@ export function App() {
   const presented = presentAppState(snapshot, t);
 
   return (
-    <div className="relative flex h-full flex-col overflow-hidden border border-[var(--card-border)] bg-[var(--win-bg)] text-[var(--text-primary)]">
+    <div
+      onMouseDown={handleBackgroundMouseDown}
+      className="relative flex h-full flex-col overflow-hidden border border-[var(--card-border)] bg-[var(--win-bg)] text-[var(--text-primary)]"
+    >
       {/* Subtle Ambient Breathing Aura */}
-      {page === "home" && (
+      {(page === "home" || page === "about") && (
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           <div
             className="lull-aura-blob"
             style={{
+              left: page === "about" ? "50%" : "32%",
               background: `radial-gradient(circle, ${presented.auraColor} 0%, transparent 68%)`,
               animationPlayState: presented.isFrozen ? "paused" : "running",
             }}
@@ -97,12 +126,9 @@ export function App() {
       )}
 
       {/* Mathematically Centered Frameless Top Bar */}
-      <header
-        data-tauri-drag-region
-        className="relative z-10 grid h-[52px] shrink-0 grid-cols-[1fr_auto_1fr] items-center px-5 pt-0.5"
-      >
+      <header className="relative z-10 grid h-[52px] shrink-0 grid-cols-[1fr_auto_1fr] items-center px-5 pt-0.5">
         {/* Left: Breathing Emblem + Name + Authoritative Status Pill */}
-        <div className="flex items-center gap-2" data-tauri-drag-region>
+        <div className="flex items-center gap-2">
           <div className="lull-card flex h-[26px] w-[26px] items-center justify-center rounded-[8px]">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
               <circle
@@ -122,8 +148,10 @@ export function App() {
               <circle cx="12" cy="12" r="2.1" fill="currentColor" />
             </svg>
           </div>
-          <span className="text-[13px] font-semibold tracking-tight">{t.appName}</span>
-          <span className="lull-card inline-flex items-center gap-1.5 rounded-full px-2 py-[2px] text-[10.5px] font-medium text-[var(--text-secondary)]">
+          <span className="shrink-0 whitespace-nowrap text-[13px] font-semibold tracking-tight">
+            {t.appName}
+          </span>
+          <span className="lull-card inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-[2px] text-[10.5px] font-medium text-[var(--text-secondary)]">
             <span
               className="h-1.5 w-1.5 rounded-full"
               style={{
@@ -135,13 +163,18 @@ export function App() {
           </span>
         </div>
 
-        {/* Center: Clean 2-Tab Floating Capsule */}
+        {/* Center: Clean 3-Tab Floating Capsule */}
         <nav className="lull-card inline-flex items-center gap-0.5 rounded-full p-[3px]">
           <TopTabButton active={page === "home"} label={t.navFocus} onClick={() => setPage("home")} />
           <TopTabButton
             active={page === "settings"}
             label={t.settingsTitle}
             onClick={() => setPage("settings")}
+          />
+          <TopTabButton
+            active={page === "about"}
+            label={t.navAbout}
+            onClick={() => setPage("about")}
           />
         </nav>
 
@@ -178,7 +211,7 @@ export function App() {
 
       {page === "home" ? (
         <FocusView snapshot={snapshot} presented={presented} t={t} />
-      ) : (
+      ) : page === "settings" ? (
         <SettingsView
           snapshot={snapshot}
           t={t}
@@ -187,6 +220,8 @@ export function App() {
           onToggleAutostart={handleToggleAutostart}
           onPatchConfig={patchConfig}
         />
+      ) : (
+        <AboutView t={t} />
       )}
     </div>
   );

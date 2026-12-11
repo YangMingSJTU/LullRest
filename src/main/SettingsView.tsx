@@ -129,86 +129,86 @@ export function SettingsView({
   return (
     <main className="relative z-10 flex-1 overflow-y-auto px-7 pt-2 pb-6">
       <div className="space-y-4">
-        {/* 1. Continuous Dimming Depth Slider + Live Miniature Preview */}
-        <div>
-          <SectionLabel text={t.groupDimming} />
-          <div className="lull-card flex items-center gap-4 rounded-[13px] px-4 py-3">
-            <div className="dim-live-thumb">
-              <div
-                className="absolute inset-0 transition-opacity duration-100"
-                style={{
-                  background: isPureBlack
-                    ? "#000000"
-                    : "radial-gradient(ellipse 68% 68% at 50% 50%, rgb(16, 18, 24) 15%, rgb(4, 5, 8) 100%)",
-                  opacity: dimPct / 100,
-                }}
-              />
-              <div className="dim-live-ring" />
-            </div>
-
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[12px] font-medium text-[var(--text-primary)]">
-                  {t.groupDimming}
-                </span>
-                <span className="font-mono text-[11.5px] font-medium tabular-nums text-[var(--text-secondary)]">
-                  {isPureBlack ? `100% · ${t.dimPureBlack}` : `${dimPct}%`}
-                </span>
+        {/* 1 & 2. Side-by-Side Bento: Dimming Depth Slider + 2x2 Preview Grid */}
+        <div className="grid grid-cols-[1.5fr_1fr] gap-3">
+          {/* Left: Continuous Dimming Depth Slider + Live Miniature Preview */}
+          <div className="flex flex-col">
+            <SectionLabel text={t.groupDimming} />
+            <div className="lull-card flex h-[90px] items-center gap-3.5 rounded-[13px] px-3.5">
+              <div className="dim-live-thumb">
+                <div
+                  className="absolute inset-0 transition-opacity duration-100"
+                  style={{
+                    background: isPureBlack
+                      ? "#000000"
+                      : "radial-gradient(ellipse 68% 68% at 50% 50%, rgb(16, 18, 24) 15%, rgb(4, 5, 8) 100%)",
+                    opacity: dimPct / 100,
+                  }}
+                />
+                <div className="dim-live-ring" />
               </div>
 
-              <input
-                type="range"
-                min={DIM_MIN_PCT}
-                max={DIM_MAX_PCT}
-                step={1}
-                value={dimPct}
-                aria-label={t.groupDimming}
-                onChange={(e) => setDraggingDimPct(Number(e.target.value))}
-                onPointerUp={(e) => commitDimPct(Number((e.target as HTMLInputElement).value))}
-                onKeyUp={(e) => commitDimPct(Number((e.target as HTMLInputElement).value))}
-                onBlur={(e) => {
-                  if (draggingDimPct !== null) {
-                    commitDimPct(Number(e.target.value));
-                  }
-                }}
-                className="lull-slider"
-                style={{
-                  background: `linear-gradient(to right, var(--ring-active) 0%, var(--ring-active) ${sliderFillPct}%, var(--ring-track) ${sliderFillPct}%, var(--ring-track) 100%)`,
-                }}
-              />
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <input
+                  type="range"
+                  min={DIM_MIN_PCT}
+                  max={DIM_MAX_PCT}
+                  step={1}
+                  value={dimPct}
+                  aria-label={t.groupDimming}
+                  onChange={(e) => setDraggingDimPct(Number(e.target.value))}
+                  onPointerUp={(e) => commitDimPct(Number((e.target as HTMLInputElement).value))}
+                  onKeyUp={(e) => commitDimPct(Number((e.target as HTMLInputElement).value))}
+                  onBlur={(e) => {
+                    if (draggingDimPct !== null) {
+                      commitDimPct(Number(e.target.value));
+                    }
+                  }}
+                  className="lull-slider min-w-0 flex-1"
+                  style={{
+                    background: `linear-gradient(to right, var(--ring-active) 0%, var(--ring-active) ${sliderFillPct}%, var(--ring-track) ${sliderFillPct}%, var(--ring-track) 100%)`,
+                  }}
+                />
 
-              <div className="flex items-center justify-between font-mono text-[10px] text-[var(--text-tertiary)]">
-                <span>{DIM_MIN_PCT}%</span>
-                <span>100%</span>
+                <div className="flex w-[44px] shrink-0 flex-col items-end justify-center leading-tight">
+                  <span className="font-mono text-[13px] font-semibold tabular-nums text-[var(--text-primary)]">
+                    {dimPct}%
+                  </span>
+                  {isPureBlack && (
+                    <span className="mt-0.5 text-[9.5px] text-[var(--text-tertiary)]">
+                      {t.dimPureBlack}
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
-        {/* 2. Isolated Preview Section (trial: true — never alters stats or rhythm cycles) */}
-        <div>
-          <SectionLabel text={t.groupPreview} />
-          <div className="grid grid-cols-4 gap-2">
-            <PreviewTile
-              icon={<Eye size={13.5} strokeWidth={1.85} />}
-              label={t.btnTestBlink}
-              onClick={() => void invoke("trigger_blink", { trial: true })}
-            />
-            <PreviewTile
-              icon={<Clock size={13.5} strokeWidth={1.85} />}
-              label={t.btnTestPreview}
-              onClick={() => void invoke("trigger_preview", { kind: "short", trial: true })}
-            />
-            <PreviewTile
-              icon={<Sparkles size={13.5} strokeWidth={1.85} />}
-              label={t.btnTestShort}
-              onClick={() => void invoke("trigger_rest_now", { kind: "short", trial: true })}
-            />
-            <PreviewTile
-              icon={<PersonStanding size={13.5} strokeWidth={1.85} />}
-              label={t.btnTestLong}
-              onClick={() => void invoke("trigger_rest_now", { kind: "long", trial: true })}
-            />
+          {/* Right: Isolated 2x2 Preview Grid (trial: true) */}
+          <div className="flex flex-col">
+            <SectionLabel text={t.groupPreview} />
+            <div className="lull-card grid h-[90px] grid-cols-2 grid-rows-2 gap-1.5 rounded-[13px] p-2">
+              <PreviewTile
+                icon={<Eye size={13} strokeWidth={1.85} />}
+                label={t.btnTestBlink}
+                onClick={() => void invoke("trigger_blink", { trial: true })}
+              />
+              <PreviewTile
+                icon={<Clock size={13} strokeWidth={1.85} />}
+                label={t.btnTestPreview}
+                onClick={() => void invoke("trigger_preview", { kind: "short", trial: true })}
+              />
+              <PreviewTile
+                icon={<Sparkles size={13} strokeWidth={1.85} />}
+                label={t.btnTestShort}
+                onClick={() => void invoke("trigger_rest_now", { kind: "short", trial: true })}
+              />
+              <PreviewTile
+                icon={<PersonStanding size={13} strokeWidth={1.85} />}
+                label={t.btnTestLong}
+                onClick={() => void invoke("trigger_rest_now", { kind: "long", trial: true })}
+              />
+            </div>
           </div>
         </div>
 

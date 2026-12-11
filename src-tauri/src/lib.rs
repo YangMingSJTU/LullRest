@@ -133,6 +133,16 @@ fn quit_app(app: AppHandle, scheduler: State<'_, AppScheduler>) {
     app.exit(0);
 }
 
+#[tauri::command]
+fn get_app_version(app: AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    system::open_external_url(&url)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let Some(single_instance) = system::acquire_single_instance() else {
@@ -197,6 +207,8 @@ pub fn run() {
             hide_tray_menu,
             get_autostart_enabled,
             set_autostart_enabled,
+            get_app_version,
+            open_external_url,
             quit_app,
         ])
         .build(tauri::generate_context!())

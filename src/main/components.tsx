@@ -13,7 +13,7 @@ export function TopTabButton({
     <button
       type="button"
       onClick={onClick}
-      className={`rounded-full px-3.5 py-[4px] text-[11.5px] font-medium transition ${
+      className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-[4px] text-[11.5px] font-medium transition ${
         active
           ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] shadow-xs"
           : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -54,7 +54,7 @@ export function PreviewTile({
     <button
       type="button"
       onClick={onClick}
-      className="lull-btn-secondary flex h-9 items-center justify-center gap-1.5 rounded-xl text-[11.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+      className="flex h-full w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] border border-transparent bg-[var(--btn-ghost-bg)] text-[11.5px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--card-border)] hover:bg-[var(--btn-ghost-hover)] hover:text-[var(--text-primary)] active:scale-[0.98]"
     >
       {icon}
       <span>{label}</span>
@@ -133,7 +133,7 @@ export function SegmentedSelect({
             key={opt.value}
             type="button"
             onClick={() => onChange(opt.value)}
-            className={`rounded-md px-2.5 py-[3px] text-[11px] font-medium transition ${
+            className={`shrink-0 whitespace-nowrap rounded-md px-2.5 py-[3px] text-[11px] font-medium transition ${
               active
                 ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] shadow-2xs"
                 : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"

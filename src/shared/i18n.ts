@@ -11,6 +11,7 @@ export interface Messages {
   appName: string;
   settingsTitle: string;
   navFocus: string;
+  navAbout: string;
   statusActive: string;
   statusPaused: string;
   statusFullscreenDnd: string;
@@ -95,12 +96,29 @@ export interface Messages {
   trayRestingLong: string;
   trayPreviewShort: string;
   trayPreviewLong: string;
+  // About
+  aboutSlogan: string;
+  aboutRhythmBlinkVal: string;
+  aboutRhythmBlinkLabel: string;
+  aboutRhythmShortVal: string;
+  aboutRhythmShortLabel: string;
+  aboutRhythmLongVal: string;
+  aboutRhythmLongLabel: string;
+  aboutCheckUpdate: string;
+  aboutChecking: string;
+  aboutUpToDate: string;
+  aboutUpdateAvailable: (ver: string) => string;
+  aboutUpdateCheckFailed: string;
+  aboutGithub: string;
+  aboutFeedback: string;
+  aboutLicenseFooter: string;
 }
 
 const zh: Messages = {
   appName: "轻息",
   settingsTitle: "设置",
   navFocus: "专注",
+  navAbout: "关于",
   statusActive: "守护中",
   statusPaused: "已暂停",
   statusFullscreenDnd: "全屏免打扰",
@@ -177,12 +195,28 @@ const zh: Messages = {
   trayRestingLong: "久坐长休中",
   trayPreviewShort: "即将短休",
   trayPreviewLong: "即将长休",
+  aboutSlogan: "像呼吸一样自然的科学护眼与久坐提醒",
+  aboutRhythmBlinkVal: "3m",
+  aboutRhythmBlinkLabel: "眨眼轻暗",
+  aboutRhythmShortVal: "20m · 20s",
+  aboutRhythmShortLabel: "20-20-20 护眼",
+  aboutRhythmLongVal: "60m · 5m",
+  aboutRhythmLongLabel: "久坐舒展",
+  aboutCheckUpdate: "检查更新",
+  aboutChecking: "检查中…",
+  aboutUpToDate: "已是最新版本",
+  aboutUpdateAvailable: (ver) => `发现新版本 ${ver}`,
+  aboutUpdateCheckFailed: "检查失败 · 前往查看",
+  aboutGithub: "GitHub 项目主页",
+  aboutFeedback: "问题反馈与建议",
+  aboutLicenseFooter: "© YangMingSJTU · 基于 MIT 协议开源",
 };
 
 const en: Messages = {
   appName: "LullRest",
   settingsTitle: "Settings",
   navFocus: "Focus",
+  navAbout: "About",
   statusActive: "Active",
   statusPaused: "Paused",
   statusFullscreenDnd: "Fullscreen DND",
@@ -259,6 +293,21 @@ const en: Messages = {
   trayRestingLong: "Long break",
   trayPreviewShort: "Eye break soon",
   trayPreviewLong: "Long break soon",
+  aboutSlogan: "Gentle, science-based eye care & movement breaks",
+  aboutRhythmBlinkVal: "3m",
+  aboutRhythmBlinkLabel: "Blink Cue",
+  aboutRhythmShortVal: "20m · 20s",
+  aboutRhythmShortLabel: "20-20-20 Eye Care",
+  aboutRhythmLongVal: "60m · 5m",
+  aboutRhythmLongLabel: "Move & Stretch",
+  aboutCheckUpdate: "Check for Updates",
+  aboutChecking: "Checking…",
+  aboutUpToDate: "Up to date",
+  aboutUpdateAvailable: (ver) => `Update ${ver} available`,
+  aboutUpdateCheckFailed: "Failed · Open Releases",
+  aboutGithub: "GitHub Repository",
+  aboutFeedback: "Feedback & Issues",
+  aboutLicenseFooter: "© YangMingSJTU · Open Source under MIT",
 };
 
 export function getMessages(lang: ResolvedLang): Messages {

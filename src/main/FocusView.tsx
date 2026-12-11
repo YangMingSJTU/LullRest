@@ -152,7 +152,7 @@ export function FocusView({
               <button
                 type="button"
                 onClick={() => void invoke("toggle_pause")}
-                className="lull-btn-primary inline-flex h-8 items-center justify-center gap-1.5 rounded-full px-4 text-[12px] font-medium"
+                className="lull-btn-primary inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[12px] font-medium"
               >
                 {snapshot.paused ? (
                   <Play size={11.5} fill="currentColor" />
@@ -170,7 +170,7 @@ export function FocusView({
                     trial: false,
                   })
                 }
-                className="lull-btn-secondary inline-flex h-8 items-center justify-center rounded-full px-3.5 text-[12px] font-medium"
+                className="lull-btn-secondary inline-flex h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3.5 text-[12px] font-medium"
               >
                 {t.btnRestNow}
               </button>
