@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
 use crate::state::{AppConfig, TodayStats};
@@ -14,6 +14,18 @@ fn data_dir(app: &AppHandle) -> Option<PathBuf> {
         let _ = fs::create_dir_all(&dir);
     }
     Some(dir)
+}
+
+/// Write to a sibling temporary file first and atomically rename over target
+/// so sudden power loss or process termination never leaves a truncated JSON file.
+fn write_atomic(target: &Path, content: &str) {
+    let tmp = target.with_extension("json.tmp");
+    if fs::write(&tmp, content).is_ok() {
+        if fs::rename(&tmp, target).is_err() {
+            let _ = fs::write(target, content);
+            let _ = fs::remove_file(&tmp);
+        }
+    }
 }
 
 pub fn load_config(app: &AppHandle) -> AppConfig {
@@ -32,7 +44,7 @@ pub fn save_config(app: &AppHandle, config: &AppConfig) {
     };
     let path = dir.join(CONFIG_FILE);
     if let Ok(json) = serde_json::to_string_pretty(config) {
-        let _ = fs::write(path, json);
+        write_atomic(&path, &json);
     }
 }
 
@@ -58,6 +70,6 @@ pub fn save_stats(app: &AppHandle, stats: &TodayStats) {
     };
     let path = dir.join(STATS_FILE);
     if let Ok(json) = serde_json::to_string_pretty(stats) {
-        let _ = fs::write(path, json);
+        write_atomic(&path, &json);
     }
 }

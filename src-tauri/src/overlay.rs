@@ -6,14 +6,15 @@ use tauri::{
     WebviewWindowBuilder,
 };
 
-use crate::state::{Phase, EVENT_NAVIGATE};
+use crate::scheduler::AppScheduler;
+use crate::state::{lock_or_recover, Phase, EVENT_NAVIGATE, EVENT_STATE_CHANGED};
 
-const CAPSULE_LOGICAL_WIDTH: f64 = 420.0;
-const CAPSULE_LOGICAL_HEIGHT: f64 = 88.0;
+const CAPSULE_LOGICAL_WIDTH: f64 = 332.0;
+const CAPSULE_LOGICAL_HEIGHT: f64 = 84.0;
 const CAPSULE_BOTTOM_MARGIN_LOGICAL: f64 = 64.0;
 
-const TRAY_MENU_LOGICAL_WIDTH: f64 = 236.0;
-const TRAY_MENU_LOGICAL_HEIGHT: f64 = 200.0;
+const TRAY_MENU_LOGICAL_WIDTH: f64 = 248.0;
+const TRAY_MENU_LOGICAL_HEIGHT: f64 = 232.0;
 
 static LAST_TRAY_MENU_OPEN_MS: AtomicU64 = AtomicU64::new(0);
 static PENDING_MAIN_PAGE: Mutex<Option<String>> = Mutex::new(None);
@@ -240,8 +241,14 @@ pub fn ensure_monitor_windows(app: &AppHandle) -> usize {
             }
         };
 
-        let _ = overlay_win.set_position(PhysicalPosition::new(pos.x, pos.y));
-        let _ = overlay_win.set_size(PhysicalSize::new(size.width, size.height));
+        let target_pos = PhysicalPosition::new(pos.x, pos.y);
+        let target_size = PhysicalSize::new(size.width, size.height);
+        if overlay_win.outer_position().ok() != Some(target_pos) {
+            let _ = overlay_win.set_position(target_pos);
+        }
+        if overlay_win.outer_size().ok() != Some(target_size) {
+            let _ = overlay_win.set_size(target_size);
+        }
 
         // 2. Standalone non-focus-stealing preview capsule at bottom center
         let capsule_label = format!("capsule-{}", idx);
@@ -285,8 +292,14 @@ pub fn ensure_monitor_windows(app: &AppHandle) -> usize {
             }
         };
 
-        let _ = capsule_win.set_size(PhysicalSize::new(cap_w_phys, cap_h_phys));
-        let _ = capsule_win.set_position(PhysicalPosition::new(cap_x, cap_y));
+        let target_cap_size = PhysicalSize::new(cap_w_phys, cap_h_phys);
+        let target_cap_pos = PhysicalPosition::new(cap_x, cap_y);
+        if capsule_win.outer_size().ok() != Some(target_cap_size) {
+            let _ = capsule_win.set_size(target_cap_size);
+        }
+        if capsule_win.outer_position().ok() != Some(target_cap_pos) {
+            let _ = capsule_win.set_position(target_cap_pos);
+        }
     }
 
     // Hide any extra stale windows if monitors were disconnected
@@ -405,9 +418,17 @@ pub fn toggle_tray_menu_at(app: &AppHandle, click_x: f64, click_y: f64) {
     let _ = win.set_size(PhysicalSize::new(w_phys as u32, h_phys as u32));
     let _ = win.set_position(PhysicalPosition::new(x, y));
 
+    hydrate_window_snapshot(app, &win);
     LAST_TRAY_MENU_OPEN_MS.store(now_millis(), Ordering::SeqCst);
     platform::apply_popover_window_frame(&win);
     platform::show_interactive_topmost(&win, true);
+}
+
+fn hydrate_window_snapshot(app: &AppHandle, win: &WebviewWindow) {
+    if let Some(scheduler) = app.try_state::<AppScheduler>() {
+        let snap = scheduler.snapshot();
+        let _ = win.emit(EVENT_STATE_CHANGED, &snap);
+    }
 }
 
 fn collect_prefixed_windows(app: &AppHandle, prefix: &str) -> Vec<(usize, WebviewWindow)> {
@@ -493,7 +514,7 @@ pub fn style_main_window(app: &AppHandle) {
 }
 
 pub fn take_pending_main_page() -> Option<String> {
-    PENDING_MAIN_PAGE.lock().ok().and_then(|mut g| g.take())
+    lock_or_recover(&PENDING_MAIN_PAGE).take()
 }
 
 pub fn open_main_page(app: &AppHandle, page: &str) {
@@ -501,6 +522,7 @@ pub fn open_main_page(app: &AppHandle, page: &str) {
 
     if let Some(win) = app.get_webview_window("main") {
         platform::apply_main_window_frame(&win);
+        hydrate_window_snapshot(app, &win);
         let _ = win.unminimize();
         let _ = win.show();
         let _ = win.set_focus();
@@ -508,9 +530,7 @@ pub fn open_main_page(app: &AppHandle, page: &str) {
         return;
     }
 
-    if let Ok(mut guard) = PENDING_MAIN_PAGE.lock() {
-        *guard = Some(page.to_string());
-    }
+    *lock_or_recover(&PENDING_MAIN_PAGE) = Some(page.to_string());
 
     match WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .title("轻息 · LullRest")

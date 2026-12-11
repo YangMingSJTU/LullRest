@@ -1,14 +1,29 @@
 export type BreakKind = "short" | "long";
 export type SuppressReason = "none" | "idle" | "fullscreen";
 
+export type GlobalStatus =
+  | "active"
+  | "paused"
+  | "fullscreenDnd"
+  | "idlePaused"
+  | "preview"
+  | "resting";
+
+export interface StateTransition {
+  from: GlobalStatus;
+  to: GlobalStatus;
+  reason: string;
+}
+
 export type Phase =
   | { type: "idle" }
-  | { type: "blink"; seq: number }
+  | { type: "blink"; seq: number; trial?: boolean }
   | {
       type: "preview";
       kind: BreakKind;
       remainingSec: number;
       totalSec: number;
+      trial?: boolean;
     }
   | {
       type: "resting";
@@ -17,11 +32,13 @@ export type Phase =
       totalSec: number;
       elapsedSec: number;
       guardActive: boolean;
+      trial?: boolean;
     }
   | {
       type: "dismissing";
       kind: BreakKind;
       completed: boolean;
+      trial?: boolean;
     };
 
 export interface AppConfig {
@@ -44,6 +61,7 @@ export interface AppConfig {
   idleAutoReset: boolean;
   language: "system" | "zh" | "en";
   theme: "system" | "light" | "dark";
+  pauseShortcut: string;
 }
 
 export interface TodayStats {
@@ -58,6 +76,8 @@ export interface TodayStats {
 
 export interface AppSnapshot {
   config: AppConfig;
+  status: GlobalStatus;
+  isTrial: boolean;
   phase: Phase;
   paused: boolean;
   pauseRemainingSec: number | null;
@@ -67,10 +87,12 @@ export interface AppSnapshot {
   nextBreakKind: BreakKind;
   shortCycleCount: number;
   monitorCount: number;
+  chimeSeq: number;
   stats: TodayStats;
 }
 
 export const EVENT_STATE_CHANGED = "lullrest://state";
+export const EVENT_STATE_TRANSITION = "lullrest://transition";
 export const EVENT_NAVIGATE = "lullrest://navigate";
 
 export function formatMmSs(sec: number): string {
@@ -78,4 +100,75 @@ export function formatMmSs(sec: number): string {
   const m = Math.floor(safe / 60);
   const s = safe % 60;
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+export function defaultPauseShortcut(isMac: boolean): string {
+  return isMac ? "Super+Alt+P" : "Ctrl+Alt+P";
+}
+
+export function formatShortcutParts(spec: string, isMac: boolean): string[] {
+  return spec
+    .split("+")
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((token) => {
+      const upper = token.toUpperCase();
+      if (upper === "SUPER" || upper === "CMD" || upper === "META") {
+        return isMac ? "Cmd" : "Win";
+      }
+      if (upper === "ALT" || upper === "OPT" || upper === "OPTION") {
+        return isMac ? "Opt" : "Alt";
+      }
+      if (upper === "CTRL" || upper === "CONTROL") return "Ctrl";
+      if (upper === "SHIFT") return "Shift";
+      return token;
+    });
+}
+
+function normalizeEventKey(e: KeyboardEvent): string | null {
+  const code = e.code;
+  if (code.startsWith("Key") && code.length === 4) {
+    return code.slice(3).toUpperCase();
+  }
+  if (code.startsWith("Digit") && code.length === 6) {
+    return code.slice(5);
+  }
+  if (/^F([1-9]|1[0-2])$/.test(code)) {
+    return code;
+  }
+  if (code === "Space") {
+    return "Space";
+  }
+  return null;
+}
+
+export type ShortcutCaptureResult =
+  | { ok: true; spec: string }
+  | { ok: false; reason: "need_modifier" | "too_many_keys" | "unsupported_key" }
+  | null;
+
+export function captureShortcutFromKeyEvent(e: KeyboardEvent): ShortcutCaptureResult {
+  if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) {
+    return null;
+  }
+
+  const primaryKey = normalizeEventKey(e);
+  if (!primaryKey) {
+    return { ok: false, reason: "unsupported_key" };
+  }
+
+  const mods: string[] = [];
+  if (e.ctrlKey) mods.push("Ctrl");
+  if (e.metaKey) mods.push("Super");
+  if (e.altKey) mods.push("Alt");
+  if (e.shiftKey) mods.push("Shift");
+
+  if (mods.length === 0) {
+    return { ok: false, reason: "need_modifier" };
+  }
+  if (mods.length + 1 > 3) {
+    return { ok: false, reason: "too_many_keys" };
+  }
+
+  return { ok: true, spec: [...mods, primaryKey].join("+") };
 }

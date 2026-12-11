@@ -1,0 +1,63 @@
+:root {
+  --win-bg: #f6f5f2;
+  --tray-bg: #f6f5f2;
+  --card-bg: rgba(255, 255, 255, 0.82);
+  --card-bg-hover: #ffffff;
+  --card-border: rgba(24, 28, 38, 0.08);
+  --card-highlight: rgba(255, 255, 255, 0.95);
+  --card-shadow: 0 1px 2px rgba(20, 24, 34, 0.04);
+  --divider: rgba(24, 28, 38, 0.068);
+  --text-primary: #171a21;
+  --text-secondary: #5c6372;
+  --text-tertiary: #8d94a3;
+  --btn-primary-bg: #181b22;
+  --btn-primary-hover: #272b36;
+  --btn-primary-text: #ffffff;
+  --btn-primary-shadow: 0 2px 8px rgba(18, 22, 32, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --btn-ghost-bg: rgba(24, 28, 38, 0.045);
+  --btn-ghost-hover: rgba(24, 28, 38, 0.082);
+  --ring-track: rgba(24, 28, 38, 0.085);
+  --ring-active: #1b1f27;
+  --blink-ring-active: rgba(68, 124, 166, 0.68);
+  --blink-ring-track: rgba(24, 28, 38, 0.055);
+  --accent-active: #10b981;
+  --accent-long: #b98648;
+  --accent-paused: #d98a1f;
+  --aura-active: rgba(124, 156, 200, 0.15);
+  --aura-long: rgba(208, 162, 104, 0.18);
+  --aura-paused: rgba(226, 156, 56, 0.16);
+  --kbd-bg: #ffffff;
+  --kbd-shadow: 0 1.5px 0 rgba(20, 24, 34, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+html.dark {
+  --win-bg: #0d0f14;
+  --tray-bg: #14161c;
+  --card-bg: rgba(255, 255, 255, 0.036);
+  --card-bg-hover: rgba(255, 255, 255, 0.072);
+  --card-border: rgba(255, 255, 255, 0.08);
+  --card-highlight: rgba(255, 255, 255, 0.075);
+  --card-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+  --divider: rgba(255, 255, 255, 0.062);
+  --text-primary: #f1f3f7;
+  --text-secondary: #9aa0ae;
+  --text-tertiary: #666c7a;
+  --btn-primary-bg: #eef1f6;
+  --btn-primary-hover: #ffffff;
+  --btn-primary-text: #0e1015;
+  --btn-primary-shadow: 0 2px 10px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  --btn-ghost-bg: rgba(255, 255, 255, 0.05);
+  --btn-ghost-hover: rgba(255, 255, 255, 0.095);
+  --ring-track: rgba(255, 255, 255, 0.088);
+  --ring-active: #eef1f6;
+  --blink-ring-active: rgba(146, 198, 228, 0.74);
+  --blink-ring-track: rgba(255, 255, 255, 0.052);
+  --accent-active: #6ee7b7;
+  --accent-long: #e6c69c;
+  --accent-paused: #f5b961;
+  --aura-active: rgba(170, 196, 228, 0.12);
+  --aura-long: rgba(230, 198, 156, 0.14);
+  --aura-paused: rgba(245, 185, 97, 0.13);
+  --kbd-bg: rgba(255, 255, 255, 0.052);
+  --kbd-shadow: 0 1.5px 0 rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}

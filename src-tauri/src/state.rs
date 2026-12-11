@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::sync::{Mutex, MutexGuard};
 
 // Fixed evidence-based health rhythm constants:
 // - 20-20-20 Eye Care Rule (AAO / AOA): every 20 min, look 20 ft (6m) away for 20 sec.
@@ -16,6 +17,16 @@ pub const SCIENTIFIC_GUARD_SECONDS: u32 = 2;
 pub const IDLE_SHORT_RESET_SEC: u32 = 60; // 1 min idle -> pause & reset 20m eye timer
 pub const IDLE_LONG_RESET_SEC: u32 = 300; // 5 min idle -> also reset 60m sedentary cycle
 pub const FULLSCREEN_EXIT_BUFFER_SEC: u32 = 30; // 30s grace buffer after leaving fullscreen
+pub const WAKE_SHORT_RESET_SEC: u32 = 60; // 1 min system sleep -> reset 20m eye timer
+pub const WAKE_LONG_RESET_SEC: u32 = 300; // 5 min system sleep -> also reset 60m cycle
+
+/// Recover cleanly from a poisoned mutex instead of panicking the whole desktop app.
+pub fn lock_or_recover<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    match mutex.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,12 +43,34 @@ pub enum SuppressReason {
     Fullscreen,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Authoritative top-level status derived directly from the global FSM.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GlobalStatus {
+    Active,
+    Paused,
+    FullscreenDnd,
+    IdlePaused,
+    Preview,
+    Resting,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StateTransition {
+    pub from: GlobalStatus,
+    pub to: GlobalStatus,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Phase {
     Idle,
     Blink {
         seq: u64,
+        #[serde(default)]
+        trial: bool,
     },
     Preview {
         kind: BreakKind,
@@ -45,6 +78,8 @@ pub enum Phase {
         remaining_sec: u32,
         #[serde(rename = "totalSec")]
         total_sec: u32,
+        #[serde(default)]
+        trial: bool,
     },
     Resting {
         kind: BreakKind,
@@ -56,11 +91,26 @@ pub enum Phase {
         elapsed_sec: u32,
         #[serde(rename = "guardActive")]
         guard_active: bool,
+        #[serde(default)]
+        trial: bool,
     },
     Dismissing {
         kind: BreakKind,
         completed: bool,
+        #[serde(default)]
+        trial: bool,
     },
+}
+
+pub fn default_pause_shortcut() -> String {
+    #[cfg(target_os = "macos")]
+    {
+        "Super+Alt+P".to_string()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        "Ctrl+Alt+P".to_string()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -85,6 +135,7 @@ pub struct AppConfig {
     pub idle_auto_reset: bool,
     pub language: String,
     pub theme: String,
+    pub pause_shortcut: String,
 }
 
 impl Default for AppConfig {
@@ -102,13 +153,14 @@ impl Default for AppConfig {
             guard_seconds: SCIENTIFIC_GUARD_SECONDS,
             sound_enabled: true,
             sound_volume: 0.55,
-            dim_opacity: 0.90,
-            vignette_intensity: 0.78,
+            dim_opacity: 0.88,
+            vignette_intensity: 0.86,
             show_capsule: true,
             fullscreen_dnd: true,
             idle_auto_reset: true,
             language: "system".to_string(),
             theme: "system".to_string(),
+            pause_shortcut: default_pause_shortcut(),
         }
     }
 }
@@ -124,9 +176,12 @@ impl AppConfig {
         self.preview_duration_sec = SCIENTIFIC_PREVIEW_DURATION_SEC;
         self.snooze_duration_min = SCIENTIFIC_SNOOZE_DURATION_MIN;
         self.guard_seconds = SCIENTIFIC_GUARD_SECONDS;
-        self.dim_opacity = self.dim_opacity.clamp(0.65, 0.96);
+        self.dim_opacity = self.dim_opacity.clamp(0.55, 1.0);
         self.vignette_intensity = self.vignette_intensity.clamp(0.35, 1.0);
         self.sound_volume = self.sound_volume.clamp(0.05, 1.0);
+        if self.pause_shortcut.trim().is_empty() {
+            self.pause_shortcut = default_pause_shortcut();
+        }
     }
 }
 
@@ -146,6 +201,8 @@ pub struct TodayStats {
 #[serde(rename_all = "camelCase")]
 pub struct AppSnapshot {
     pub config: AppConfig,
+    pub status: GlobalStatus,
+    pub is_trial: bool,
     pub phase: Phase,
     pub paused: bool,
     pub pause_remaining_sec: Option<u32>,
@@ -155,8 +212,10 @@ pub struct AppSnapshot {
     pub next_break_kind: BreakKind,
     pub short_cycle_count: u32,
     pub monitor_count: usize,
+    pub chime_seq: u64,
     pub stats: TodayStats,
 }
 
 pub const EVENT_STATE_CHANGED: &str = "lullrest://state";
+pub const EVENT_STATE_TRANSITION: &str = "lullrest://transition";
 pub const EVENT_NAVIGATE: &str = "lullrest://navigate";

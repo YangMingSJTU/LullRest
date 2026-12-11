@@ -1,15 +1,106 @@
-//! Cross-platform system sensors: user idle duration, fullscreen DND detection, and local date key.
+//! Cross-platform system sensors: user idle duration, fullscreen DND detection,
+//! local date key, and lightweight single-instance coordination.
 
 #[cfg(target_os = "windows")]
 mod imp {
+    use std::ffi::c_void;
     use std::mem::size_of;
-    use windows_sys::Win32::Foundation::SYSTEMTIME;
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE, HWND, RECT, SYSTEMTIME,
+    };
+    use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
+    use windows_sys::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    };
     use windows_sys::Win32::System::SystemInformation::{GetLocalTime, GetTickCount};
+    use windows_sys::Win32::System::Threading::{
+        CreateEventW, CreateMutexW, OpenEventW, SetEvent, WaitForSingleObject,
+        EVENT_MODIFY_STATE, INFINITE,
+    };
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
     use windows_sys::Win32::UI::Shell::{
-        SHQueryUserNotificationState, QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_QUIET_TIME,
-        QUNS_RUNNING_D3D_FULL_SCREEN,
+        SHQueryUserNotificationState, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
     };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetClassNameW, GetForegroundWindow, GetWindowLongW, GetWindowRect,
+        GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, GWL_STYLE, WS_CAPTION,
+        WS_THICKFRAME,
+    };
+
+    fn to_wide_null(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    const INSTANCE_MUTEX_NAME: &str = "Local\\LullRest_SingleInstance_v1";
+    const WAKE_EVENT_NAME: &str = "Local\\LullRest_WakeMain_v1";
+
+    pub struct SingleInstanceGuard {
+        _mutex_handle: HANDLE,
+        wake_event: HANDLE,
+    }
+
+    // Win32 synchronization handles are thread-safe kernel objects.
+    unsafe impl Send for SingleInstanceGuard {}
+    unsafe impl Sync for SingleInstanceGuard {}
+
+    impl SingleInstanceGuard {
+        /// Blocks until a second instance signals the wake event, invoking `on_wake` each time.
+        pub fn spawn_wake_listener<F>(self, on_wake: F)
+        where
+            F: Fn() + Send + 'static,
+        {
+            std::thread::spawn(move || {
+                // Move whole `self` into the thread so `SingleInstanceGuard: Send` applies
+                let guard = self;
+                let event = guard.wake_event;
+                if event.is_null() {
+                    return;
+                }
+                loop {
+                    let wait = unsafe { WaitForSingleObject(event, INFINITE) };
+                    if wait == 0 {
+                        on_wake();
+                    } else {
+                        break;
+                    }
+                }
+            });
+        }
+    }
+
+    /// Acquires the single-instance lock. If another instance is already running,
+    /// signals it to open its main window and returns `None`.
+    pub fn acquire_single_instance() -> Option<SingleInstanceGuard> {
+        unsafe {
+            let mutex_name = to_wide_null(INSTANCE_MUTEX_NAME);
+            let handle = CreateMutexW(std::ptr::null(), 0, mutex_name.as_ptr());
+            if handle.is_null() {
+                return Some(SingleInstanceGuard {
+                    _mutex_handle: std::ptr::null_mut(),
+                    wake_event: std::ptr::null_mut(),
+                });
+            }
+
+            if GetLastError() == ERROR_ALREADY_EXISTS {
+                let event_name = to_wide_null(WAKE_EVENT_NAME);
+                let existing = OpenEventW(EVENT_MODIFY_STATE, 0, event_name.as_ptr());
+                if !existing.is_null() {
+                    let _ = SetEvent(existing);
+                    let _ = CloseHandle(existing);
+                }
+                let _ = CloseHandle(handle);
+                return None;
+            }
+
+            // Auto-reset event: each signal wakes the primary instance once
+            let event_name = to_wide_null(WAKE_EVENT_NAME);
+            let wake_event = CreateEventW(std::ptr::null(), 0, 0, event_name.as_ptr());
+            Some(SingleInstanceGuard {
+                _mutex_handle: handle,
+                wake_event,
+            })
+        }
+    }
 
     pub fn idle_seconds() -> u32 {
         unsafe {
@@ -26,19 +117,115 @@ mod imp {
         }
     }
 
+    fn get_window_bounds(hwnd: HWND) -> Option<RECT> {
+        unsafe {
+            let mut rect: RECT = std::mem::zeroed();
+            let hr = DwmGetWindowAttribute(
+                hwnd,
+                DWMWA_EXTENDED_FRAME_BOUNDS as u32,
+                &mut rect as *mut RECT as *mut c_void,
+                size_of::<RECT>() as u32,
+            );
+            if hr == 0 {
+                return Some(rect);
+            }
+            if GetWindowRect(hwnd, &mut rect) != 0 {
+                return Some(rect);
+            }
+            None
+        }
+    }
+
+    fn is_shell_or_desktop_class(hwnd: HWND) -> bool {
+        unsafe {
+            let mut buf = [0u16; 128];
+            let len = GetClassNameW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
+            if len <= 0 {
+                return false;
+            }
+            let name = String::from_utf16_lossy(&buf[..len as usize]);
+            matches!(
+                name.as_str(),
+                "Progman"
+                    | "WorkerW"
+                    | "Shell_TrayWnd"
+                    | "Shell_SecondaryTrayWnd"
+                    | "Windows.UI.Core.CoreWindow"
+            )
+        }
+    }
+
+    /// Detects true fullscreen apps (exclusive D3D games, presentation mode, borderless fullscreen,
+    /// F11 / video fullscreen) without false positives from Windows Focus Assist, desktop/taskbar,
+    /// maximized windows, or LullRest's own overlays.
     pub fn is_fullscreen_or_dnd_active() -> bool {
         unsafe {
             let mut state: i32 = 0;
-            if SHQueryUserNotificationState(&mut state) != 0 {
+            if SHQueryUserNotificationState(&mut state) == 0
+                && matches!(state, QUNS_RUNNING_D3D_FULL_SCREEN | QUNS_PRESENTATION_MODE)
+            {
+                return true;
+            }
+
+            let hwnd = GetForegroundWindow();
+            if hwnd.is_null() || IsWindowVisible(hwnd) == 0 || IsIconic(hwnd) != 0 {
                 return false;
             }
-            matches!(
-                state,
-                QUNS_BUSY
-                    | QUNS_RUNNING_D3D_FULL_SCREEN
-                    | QUNS_PRESENTATION_MODE
-                    | QUNS_QUIET_TIME
-            )
+
+            // Never treat LullRest's own windows as fullscreen DND
+            let mut fg_pid: u32 = 0;
+            GetWindowThreadProcessId(hwnd, &mut fg_pid);
+            if fg_pid == std::process::id() {
+                return false;
+            }
+
+            if is_shell_or_desktop_class(hwnd) {
+                return false;
+            }
+
+            let Some(win_rect) = get_window_bounds(hwnd) else {
+                return false;
+            };
+
+            let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            if monitor.is_null() {
+                return false;
+            }
+
+            let mut mi: MONITORINFO = std::mem::zeroed();
+            mi.cbSize = size_of::<MONITORINFO>() as u32;
+            if GetMonitorInfoW(monitor, &mut mi) == 0 {
+                return false;
+            }
+
+            let mon = mi.rcMonitor;
+            let work = mi.rcWork;
+            let tol = 2;
+
+            let covers_full_monitor = win_rect.left <= mon.left + tol
+                && win_rect.top <= mon.top + tol
+                && win_rect.right >= mon.right - tol
+                && win_rect.bottom >= mon.bottom - tol;
+
+            if !covers_full_monitor {
+                return false;
+            }
+
+            let taskbar_autohidden = (work.left - mon.left).abs() <= tol
+                && (work.top - mon.top).abs() <= tol
+                && (work.right - mon.right).abs() <= tol
+                && (work.bottom - mon.bottom).abs() <= tol;
+
+            if taskbar_autohidden {
+                let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
+                let has_standard_chrome =
+                    (style & WS_CAPTION) == WS_CAPTION && (style & WS_THICKFRAME) != 0;
+                if IsZoomed(hwnd) != 0 && has_standard_chrome {
+                    return false;
+                }
+            }
+
+            true
         }
     }
 
@@ -55,12 +242,45 @@ mod imp {
 mod imp {
     use std::time::{SystemTime, UNIX_EPOCH};
 
+    pub struct SingleInstanceGuard;
+
+    impl SingleInstanceGuard {
+        pub fn spawn_wake_listener<F>(self, _on_wake: F)
+        where
+            F: Fn() + Send + 'static,
+        {
+        }
+    }
+
+    pub fn acquire_single_instance() -> Option<SingleInstanceGuard> {
+        Some(SingleInstanceGuard)
+    }
+
+    #[repr(C)]
+    #[allow(dead_code)]
+    struct LibcTm {
+        tm_sec: i32,
+        tm_min: i32,
+        tm_hour: i32,
+        tm_mday: i32,
+        tm_mon: i32,
+        tm_year: i32,
+        tm_wday: i32,
+        tm_yday: i32,
+        tm_isdst: i32,
+        tm_gmtoff: isize,
+        tm_zone: *const i8,
+    }
+
     #[link(name = "CoreGraphics", kind = "framework")]
     extern "C" {
         fn CGEventSourceSecondsSinceLastEventType(source_state_id: i32, event_type: u32) -> f64;
     }
 
-    // kCGEventSourceStateCombinedSessionState = 0, kCGAnyInputEventType = !0u32
+    extern "C" {
+        fn localtime_r(timep: *const i64, result: *mut LibcTm) -> *mut LibcTm;
+    }
+
     pub fn idle_seconds() -> u32 {
         unsafe {
             let secs = CGEventSourceSecondsSinceLastEventType(0, u32::MAX);
@@ -73,23 +293,46 @@ mod imp {
     }
 
     pub fn is_fullscreen_or_dnd_active() -> bool {
-        // Basic fallback on macOS; full Space/frontmost fullscreen probe can be extended cleanly.
         false
     }
 
     pub fn local_date_key() -> String {
         let secs = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_secs())
+            .map(|d| d.as_secs() as i64)
             .unwrap_or(0);
-        let days = secs / 86_400;
-        format!("day-{}", days)
+        unsafe {
+            let mut tm: LibcTm = std::mem::zeroed();
+            if !localtime_r(&secs, &mut tm).is_null() {
+                return format!(
+                    "{:04}-{:02}-{:02}",
+                    tm.tm_year + 1900,
+                    tm.tm_mon + 1,
+                    tm.tm_mday
+                );
+            }
+        }
+        format!("day-{}", secs / 86_400)
     }
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
 mod imp {
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    pub struct SingleInstanceGuard;
+
+    impl SingleInstanceGuard {
+        pub fn spawn_wake_listener<F>(self, _on_wake: F)
+        where
+            F: Fn() + Send + 'static,
+        {
+        }
+    }
+
+    pub fn acquire_single_instance() -> Option<SingleInstanceGuard> {
+        Some(SingleInstanceGuard)
+    }
 
     pub fn idle_seconds() -> u32 {
         0
@@ -106,6 +349,12 @@ mod imp {
             .unwrap_or(0);
         format!("day-{}", secs / 86_400)
     }
+}
+
+pub use imp::SingleInstanceGuard;
+
+pub fn acquire_single_instance() -> Option<SingleInstanceGuard> {
+    imp::acquire_single_instance()
 }
 
 pub fn idle_seconds() -> u32 {

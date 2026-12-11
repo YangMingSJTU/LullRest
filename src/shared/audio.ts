@@ -1,8 +1,11 @@
 let audioCtx: AudioContext | null = null;
+let suspendTimer: number | null = null;
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === "undefined") return null;
-  const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  const Ctx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctx) return null;
   if (!audioCtx) {
     audioCtx = new Ctx();
@@ -15,11 +18,17 @@ function getAudioContext(): AudioContext | null {
 
 /**
  * Plays a gentle, warm Tibetan-bowl / soft wind-chime tone via Web Audio API.
- * Zero bundled audio assets, soft attack to never startle closed eyes.
+ * Zero bundled audio assets, soft attack to never startle closed eyes, and suspends
+ * the AudioContext cleanly after playback completes.
  */
 export function playRestEndChime(volume = 0.55): void {
   const ctx = getAudioContext();
   if (!ctx) return;
+
+  if (suspendTimer !== null) {
+    window.clearTimeout(suspendTimer);
+    suspendTimer = null;
+  }
 
   const now = ctx.currentTime;
   const master = ctx.createGain();
@@ -29,7 +38,6 @@ export function playRestEndChime(volume = 0.55): void {
   master.gain.exponentialRampToValueAtTime(0.0001, now + 1.85);
   master.connect(ctx.destination);
 
-  // Warm two-note gentle harmonic chord (C5 + G5 + soft E6 shimmer)
   const partials: Array<{ freq: number; gain: number; delay: number; decay: number }> = [
     { freq: 523.25, gain: 0.55, delay: 0.0, decay: 1.55 },
     { freq: 783.99, gain: 0.32, delay: 0.12, decay: 1.65 },
@@ -52,4 +60,11 @@ export function playRestEndChime(volume = 0.55): void {
     osc.start(now + p.delay);
     osc.stop(now + p.delay + p.decay + 0.05);
   }
+
+  suspendTimer = window.setTimeout(() => {
+    suspendTimer = null;
+    if (audioCtx && audioCtx.state === "running") {
+      void audioCtx.suspend();
+    }
+  }, 2200);
 }

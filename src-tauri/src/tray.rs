@@ -6,7 +6,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Manager};
 
 use crate::overlay;
-use crate::state::{AppSnapshot, BreakKind, Phase, SuppressReason};
+use crate::state::{lock_or_recover, AppSnapshot, BreakKind, GlobalStatus, Phase};
 
 pub static ALLOW_EXIT: AtomicBool = AtomicBool::new(false);
 
@@ -28,61 +28,98 @@ fn format_mm_ss(sec: u32) -> String {
     format!("{:02}:{:02}", m, s)
 }
 
-fn build_status_text(snap: &AppSnapshot) -> String {
-    if snap.paused {
-        return match snap.pause_remaining_sec {
-            Some(rem) => format!("已暂停 · 剩余 {}", format_mm_ss(rem)),
-            None => "已暂停计时".to_string(),
-        };
-    }
+fn is_english(snap: &AppSnapshot) -> bool {
+    snap.config.language == "en"
+}
 
-    match snap.suppress_reason {
-        SuppressReason::Fullscreen => return "全屏免打扰中".to_string(),
-        SuppressReason::Idle => return "离开暂停 · 已重置短休".to_string(),
-        SuppressReason::None => {}
-    }
+fn build_tooltip(snap: &AppSnapshot) -> String {
+    let en = is_english(snap);
+    let prefix = if en { "LullRest" } else { "轻息 · LullRest" };
 
-    match snap.phase {
-        Phase::Preview {
-            kind,
-            remaining_sec,
-            ..
-        } => {
-            let label = match kind {
-                BreakKind::Short => "护眼短休预告",
-                BreakKind::Long => "久坐长休预告",
-            };
-            format!("{} · {}s", label, remaining_sec)
+    let status_text = match snap.status {
+        GlobalStatus::Paused => {
+            if en {
+                "Paused".to_string()
+            } else {
+                "已暂停".to_string()
+            }
         }
-        Phase::Resting {
-            kind,
-            remaining_sec,
-            ..
-        } => {
-            let label = match kind {
-                BreakKind::Short => "护眼短休中",
-                BreakKind::Long => "久坐长休中",
-            };
-            format!("{} · {}", label, format_mm_ss(remaining_sec))
+        GlobalStatus::FullscreenDnd => {
+            if en {
+                "Fullscreen DND".to_string()
+            } else {
+                "全屏免打扰".to_string()
+            }
         }
-        _ => {
-            let label = match snap.next_break_kind {
-                BreakKind::Short => "护眼短休",
-                BreakKind::Long => "久坐长休",
+        GlobalStatus::IdlePaused => {
+            if en {
+                "Idle Paused · Timer Reset".to_string()
+            } else {
+                "离开暂停 · 已重置".to_string()
+            }
+        }
+        GlobalStatus::Preview => {
+            if let Phase::Preview {
+                kind,
+                remaining_sec,
+                ..
+            } = snap.phase
+            {
+                let label = match (en, kind) {
+                    (true, BreakKind::Short) => "Eye break soon",
+                    (true, BreakKind::Long) => "Long break soon",
+                    (false, BreakKind::Short) => "护眼短休预告",
+                    (false, BreakKind::Long) => "久坐长休预告",
+                };
+                format!("{} · {}s", label, remaining_sec)
+            } else {
+                String::new()
+            }
+        }
+        GlobalStatus::Resting => {
+            if let Phase::Resting {
+                kind,
+                remaining_sec,
+                ..
+            } = snap.phase
+            {
+                let label = match (en, kind) {
+                    (true, BreakKind::Short) => "Eye break active",
+                    (true, BreakKind::Long) => "Long break active",
+                    (false, BreakKind::Short) => "护眼短休中",
+                    (false, BreakKind::Long) => "久坐长休中",
+                };
+                format!("{} · {}", label, format_mm_ss(remaining_sec))
+            } else {
+                String::new()
+            }
+        }
+        GlobalStatus::Active => {
+            let label = match (en, snap.next_break_kind) {
+                (true, BreakKind::Short) => "Eye Break",
+                (true, BreakKind::Long) => "Long Break",
+                (false, BreakKind::Short) => "护眼短休",
+                (false, BreakKind::Long) => "久坐长休",
             };
             format!("{} · {}", label, format_mm_ss(snap.next_break_sec))
         }
+    };
+
+    if status_text.is_empty() {
+        prefix.to_string()
+    } else {
+        format!("{} — {}", prefix, status_text)
     }
 }
 
 fn compute_icon_key(snap: &AppSnapshot) -> TrayIconKey {
-    if snap.paused || snap.suppress_reason != SuppressReason::None {
-        return TrayIconKey::Paused;
-    }
-    match snap.phase {
-        Phase::Preview { .. } => TrayIconKey::Preview,
-        Phase::Resting { .. } | Phase::Dismissing { .. } => TrayIconKey::Resting,
-        Phase::Idle | Phase::Blink { .. } => {
+    match snap.status {
+        GlobalStatus::Paused | GlobalStatus::FullscreenDnd | GlobalStatus::IdlePaused => {
+            TrayIconKey::Paused
+        }
+        GlobalStatus::Preview => TrayIconKey::Preview,
+        GlobalStatus::Resting => TrayIconKey::Resting,
+        GlobalStatus::Active => {
             let total = (snap.config.short_break_interval_min.max(1) * 60) as f32;
             let rem = (snap.next_break_sec as f32).clamp(0.0, total);
             let frac = rem / total;
@@ -109,7 +146,6 @@ fn render_tray_icon(key: TrayIconKey) -> Image<'static> {
             let py = y as f32 - center;
             let dist = (px * px + py * py).sqrt();
 
-            // Subtle dark charcoal backing disc so icon stays crisp on both dark & light taskbars
             let bg_alpha = (1.0 - smoothstep(13.8, 15.2, dist)) * 0.86;
             let mut r = 24.0f32;
             let mut g = 26.0f32;
@@ -190,10 +226,9 @@ pub fn setup_tray(app: &AppHandle, initial_snap: &AppSnapshot) -> tauri::Result<
         last_icon_key: Mutex::new(Some(initial_key)),
     });
 
-    // No native Win32 menu attached: right-click opens our custom Feishu-style popover card.
     TrayIconBuilder::with_id("lullrest-tray")
         .icon(initial_icon)
-        .tooltip(format!("轻息 · LullRest — {}", build_status_text(initial_snap)))
+        .tooltip(build_tooltip(initial_snap))
         .show_menu_on_left_click(false)
         .show_menu_on_right_click(false)
         .on_tray_icon_event(|tray, event| match event {
@@ -231,16 +266,15 @@ pub fn refresh_tray_status(app: &AppHandle, snap: &AppSnapshot) {
     let mut should_update_icon = false;
 
     if let Some(handles) = app.try_state::<TrayHandles>() {
-        if let Ok(mut last_key) = handles.last_icon_key.lock() {
-            if *last_key != Some(key) {
-                *last_key = Some(key);
-                should_update_icon = true;
-            }
+        let mut last_key = lock_or_recover(&handles.last_icon_key);
+        if *last_key != Some(key) {
+            *last_key = Some(key);
+            should_update_icon = true;
         }
     }
 
     if let Some(tray) = app.tray_by_id("lullrest-tray") {
-        let _ = tray.set_tooltip(Some(format!("轻息 · LullRest — {}", build_status_text(snap))));
+        let _ = tray.set_tooltip(Some(build_tooltip(snap)));
         if should_update_icon {
             let _ = tray.set_icon(Some(render_tray_icon(key)));
         }

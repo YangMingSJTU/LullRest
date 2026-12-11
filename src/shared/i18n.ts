@@ -10,7 +10,7 @@ export function resolveLanguage(pref: string): ResolvedLang {
 export interface Messages {
   appName: string;
   settingsTitle: string;
-  back: string;
+  navFocus: string;
   statusActive: string;
   statusPaused: string;
   statusFullscreenDnd: string;
@@ -19,6 +19,7 @@ export interface Messages {
   nextShortBreak: string;
   nextLongBreak: string;
   nextBlink: string;
+  rhythmTitle: string;
   // Overlay (concise, calm)
   shortRestBadge: string;
   shortRestTitle: string;
@@ -26,80 +27,80 @@ export interface Messages {
   longRestBadge: string;
   longRestTitle: string;
   longRestSubtitle: string;
+  breathInhaleShort: string;
+  breathExhaleShort: string;
+  breathInhaleLong: string;
+  breathExhaleLong: string;
   skipBtn: string;
   skipGuardHint: string;
   extendOneMin: string;
   strictModeHint: string;
-  // Capsule
+  // Capsule (strict scientific cadence, no snooze)
   capsuleShortLabel: (sec: number) => string;
   capsuleLongLabel: (sec: number) => string;
-  capsuleSnooze: (min: number) => string;
   capsuleRestNow: string;
   // Main view actions
   btnRestNow: string;
   btnPause: string;
   btnResume: string;
+  btnResetTitle: string;
+  // Preview tiles (in Settings)
+  groupPreview: string;
   btnTestBlink: string;
   btnTestPreview: string;
   btnTestShort: string;
   btnTestLong: string;
-  quickPreviewLabel: string;
-  // Today stats
+  // Today stats (minimal labels)
   statFocusTime: string;
   statShortDone: string;
   statLongDone: string;
   statBlinks: string;
-  // Settings nav
-  navFocus: string;
-  navRhythm: string;
-  navVisual: string;
-  navGeneral: string;
-  navShortcuts: string;
-  // Settings groups
+  // Settings groups & controls
+  groupDimming: string;
   groupReminder: string;
-  groupExperience: string;
   groupGeneral: string;
-  labelFullscreenDnd: string;
-  labelIdleAutoReset: string;
-  labelDimLevel: string;
-  dimSoft: string;
-  dimMedium: string;
-  dimDeep: string;
-  previewBtn: string;
+  groupShortcuts: string;
+  dimPureBlack: string;
   labelBlinkEnabled: string;
   labelShowCapsule: string;
+  labelFullscreenDnd: string;
+  labelIdleAutoReset: string;
   labelStrictMode: string;
   labelSoundEnabled: string;
+  soundTestBtn: string;
   labelAutostart: string;
   labelLanguage: string;
   labelTheme: string;
   optSystem: string;
   optLight: string;
   optDark: string;
+  // Shortcuts (max 3 keys, customizable pause)
+  shortcutPause: string;
+  shortcutEsc: string;
+  shortcutRecordPrompt: string;
+  shortcutNeedMod: string;
+  shortcutTooMany: string;
+  shortcutUnsupported: string;
+  shortcutUnavailable: string;
+  shortcutResetDefault: string;
   // Tray menu
   trayOpenApp: string;
   traySettings: string;
   trayQuit: string;
   trayClickToPause: string;
   trayClickToResume: string;
+  trayRestNow: string;
+  trayReset: string;
   trayRestingShort: string;
   trayRestingLong: string;
   trayPreviewShort: string;
   trayPreviewLong: string;
-  // Shortcuts
-  shortcutBlink: string;
-  shortcutShort: string;
-  shortcutLong: string;
-  shortcutPreview: string;
-  shortcutSnooze: string;
-  shortcutPause: string;
-  shortcutEsc: string;
 }
 
 const zh: Messages = {
   appName: "轻息",
   settingsTitle: "设置",
-  back: "返回",
+  navFocus: "专注",
   statusActive: "守护中",
   statusPaused: "已暂停",
   statusFullscreenDnd: "全屏免打扰",
@@ -108,154 +109,156 @@ const zh: Messages = {
   nextShortBreak: "护眼短休",
   nextLongBreak: "久坐长休",
   nextBlink: "眨眼",
+  rhythmTitle: "本轮节律",
   shortRestBadge: "20-20-20 护眼",
   shortRestTitle: "让眼睛歇一歇",
   shortRestSubtitle: "远眺 6 米外 · 缓慢深眨眼",
   longRestBadge: "久坐舒展",
   longRestTitle: "站起来活动一下",
   longRestSubtitle: "起身走动 · 舒展肩颈 · 喝口水",
+  breathInhaleShort: "缓慢吸气 · 放松眼周",
+  breathExhaleShort: "轻柔呼气 · 远眺六米",
+  breathInhaleLong: "深吸气 · 舒展双肩",
+  breathExhaleLong: "轻呼气 · 起身走动",
   skipBtn: "跳过",
   skipGuardHint: "保护中",
   extendOneMin: "+1m",
   strictModeHint: "严格模式",
-  capsuleShortLabel: (sec) => `${sec}s 后护眼短休`,
-  capsuleLongLabel: (sec) => `${sec}s 后久坐长休`,
-  capsuleSnooze: (min) => `推迟 ${min}m`,
+  capsuleShortLabel: (sec) => `${sec}s 后短休`,
+  capsuleLongLabel: (sec) => `${sec}s 后长休`,
   capsuleRestNow: "立即休息",
   btnRestNow: "立即休息",
   btnPause: "暂停",
   btnResume: "继续",
+  btnResetTitle: "重置本轮计时",
+  groupPreview: "效果试看",
   btnTestBlink: "眨眼",
   btnTestPreview: "预告",
   btnTestShort: "短休",
   btnTestLong: "长休",
-  quickPreviewLabel: "即时触发",
-  statFocusTime: "今日用眼",
-  statShortDone: "护眼完成",
-  statLongDone: "起身完成",
-  statBlinks: "眨眼轻暗",
-  navFocus: "专注",
-  navRhythm: "节律",
-  navVisual: "暗幕与预告",
-  navGeneral: "通用与音效",
-  navShortcuts: "快捷键",
-  groupReminder: "提醒与防打扰",
-  groupExperience: "暗幕与提示",
+  statFocusTime: "用眼",
+  statShortDone: "护眼",
+  statLongDone: "长休",
+  statBlinks: "眨眼",
+  groupDimming: "暗幕深度",
+  groupReminder: "护眼与防打扰",
   groupGeneral: "通用",
-  labelFullscreenDnd: "全屏应用自动免打扰",
-  labelIdleAutoReset: "离开电脑自动暂停并重置",
-  labelDimLevel: "暗幕深度",
-  dimSoft: "轻柔",
-  dimMedium: "标准",
-  dimDeep: "深沉",
-  previewBtn: "试看",
+  groupShortcuts: "快捷键",
+  dimPureBlack: "纯黑",
   labelBlinkEnabled: "眨眼暗角提示",
   labelShowCapsule: "休息前预告胶囊",
+  labelFullscreenDnd: "全屏自动免打扰",
+  labelIdleAutoReset: "离开自动暂停重置",
   labelStrictMode: "严格模式（禁止跳过）",
   labelSoundEnabled: "结束轻提示音",
+  soundTestBtn: "试听",
   labelAutostart: "开机自动启动",
   labelLanguage: "语言",
   labelTheme: "外观",
   optSystem: "跟随系统",
   optLight: "浅色",
   optDark: "深色",
-  trayOpenApp: "打开轻息",
-  traySettings: "设置",
-  trayQuit: "退出轻息",
-  trayClickToPause: "点击暂停",
-  trayClickToResume: "已暂停 · 点击恢复",
-  trayRestingShort: "护眼短休中",
-  trayRestingLong: "久坐长休中",
-  trayPreviewShort: "即将护眼短休",
-  trayPreviewLong: "即将久坐长休",
-  shortcutBlink: "眨眼暗角",
-  shortcutShort: "护眼短休",
-  shortcutLong: "久坐长休",
-  shortcutPreview: "15s 休息预告",
-  shortcutSnooze: "推迟休息",
   shortcutPause: "暂停 / 继续",
   shortcutEsc: "退出休息",
+  shortcutRecordPrompt: "按下快捷键（最多3键）…",
+  shortcutNeedMod: "需包含修饰键（Ctrl / Alt / Shift）",
+  shortcutTooMany: "最多支持 3 个按键",
+  shortcutUnsupported: "仅支持字母、数字或 F1-F12",
+  shortcutUnavailable: "该快捷键已被占用或不可用",
+  shortcutResetDefault: "恢复默认",
+  trayOpenApp: "打开轻息",
+  traySettings: "偏好设置",
+  trayQuit: "退出轻息",
+  trayClickToPause: "点击暂停",
+  trayClickToResume: "点击恢复",
+  trayRestNow: "立即休息",
+  trayReset: "重置计时",
+  trayRestingShort: "护眼短休中",
+  trayRestingLong: "久坐长休中",
+  trayPreviewShort: "即将短休",
+  trayPreviewLong: "即将长休",
 };
 
 const en: Messages = {
   appName: "LullRest",
   settingsTitle: "Settings",
-  back: "Back",
+  navFocus: "Focus",
   statusActive: "Active",
   statusPaused: "Paused",
   statusFullscreenDnd: "Fullscreen DND",
   statusIdlePaused: "Idle Paused",
-  monitorsShort: (n) => `${n} display${n > 1 ? "s" : ""}`,
+  monitorsShort: (n) => `${n} displays`,
   nextShortBreak: "Eye Break",
-  nextLongBreak: "Stand-Up Break",
+  nextLongBreak: "Long Break",
   nextBlink: "Blink",
+  rhythmTitle: "Cycle",
   shortRestBadge: "20-20-20 Eye Care",
   shortRestTitle: "Rest Your Eyes",
   shortRestSubtitle: "Look 20 ft away · Blink slowly",
   longRestBadge: "Move & Stretch",
   longRestTitle: "Time to Stand Up",
   longRestSubtitle: "Step away · Roll shoulders · Hydrate",
+  breathInhaleShort: "Breathe in · Relax eyes",
+  breathExhaleShort: "Breathe out · Look far",
+  breathInhaleLong: "Breathe in · Roll shoulders",
+  breathExhaleLong: "Breathe out · Step away",
   skipBtn: "Skip",
   skipGuardHint: "Guard",
   extendOneMin: "+1m",
   strictModeHint: "Strict mode",
-  capsuleShortLabel: (sec) => `Eye break in ${sec}s`,
-  capsuleLongLabel: (sec) => `Long break in ${sec}s`,
-  capsuleSnooze: (min) => `Snooze ${min}m`,
+  capsuleShortLabel: (sec) => `${sec}s · Eye break`,
+  capsuleLongLabel: (sec) => `${sec}s · Long break`,
   capsuleRestNow: "Rest now",
   btnRestNow: "Rest now",
   btnPause: "Pause",
   btnResume: "Resume",
+  btnResetTitle: "Reset cycle timer",
+  groupPreview: "Preview",
   btnTestBlink: "Blink",
-  btnTestPreview: "Preview",
+  btnTestPreview: "Capsule",
   btnTestShort: "Short",
   btnTestLong: "Long",
-  quickPreviewLabel: "Trigger",
-  statFocusTime: "Screen Time",
-  statShortDone: "Eye Breaks",
-  statLongDone: "Long Breaks",
+  statFocusTime: "Screen",
+  statShortDone: "Eye",
+  statLongDone: "Stand",
   statBlinks: "Blinks",
-  navFocus: "Focus",
-  navRhythm: "Rhythm",
-  navVisual: "Dimming",
-  navGeneral: "General",
-  navShortcuts: "Shortcuts",
-  groupReminder: "Reminders & DND",
-  groupExperience: "Dimming & Cues",
+  groupDimming: "Dimming",
+  groupReminder: "Care & Focus",
   groupGeneral: "General",
-  labelFullscreenDnd: "Auto-pause during fullscreen apps",
-  labelIdleAutoReset: "Auto-pause & reset when away",
-  labelDimLevel: "Screen darkness",
-  dimSoft: "Soft",
-  dimMedium: "Balanced",
-  dimDeep: "Deep",
-  previewBtn: "Preview",
+  groupShortcuts: "Shortcuts",
+  dimPureBlack: "Pure Black",
   labelBlinkEnabled: "Blink vignette cue",
-  labelShowCapsule: "Pre-break snooze capsule",
+  labelShowCapsule: "Pre-break capsule",
+  labelFullscreenDnd: "Fullscreen auto-pause",
+  labelIdleAutoReset: "Auto-reset when away",
   labelStrictMode: "Strict mode (no skip)",
   labelSoundEnabled: "Soft end chime",
+  soundTestBtn: "Test",
   labelAutostart: "Launch at startup",
   labelLanguage: "Language",
   labelTheme: "Appearance",
   optSystem: "System",
   optLight: "Light",
   optDark: "Dark",
+  shortcutPause: "Pause / Resume",
+  shortcutEsc: "Dismiss break",
+  shortcutRecordPrompt: "Press keys (max 3)…",
+  shortcutNeedMod: "Include a modifier (Ctrl / Alt / Shift)",
+  shortcutTooMany: "Maximum 3 keys allowed",
+  shortcutUnsupported: "Use letters, digits, or F1-F12",
+  shortcutUnavailable: "Shortcut is already in use",
+  shortcutResetDefault: "Reset",
   trayOpenApp: "Open LullRest",
   traySettings: "Settings",
   trayQuit: "Quit LullRest",
   trayClickToPause: "Click to pause",
-  trayClickToResume: "Paused · Click to resume",
-  trayRestingShort: "Eye break active",
-  trayRestingLong: "Long break active",
+  trayClickToResume: "Click to resume",
+  trayRestNow: "Rest now",
+  trayReset: "Reset",
+  trayRestingShort: "Eye break",
+  trayRestingLong: "Long break",
   trayPreviewShort: "Eye break soon",
   trayPreviewLong: "Long break soon",
-  shortcutBlink: "Blink vignette",
-  shortcutShort: "20-20-20 break",
-  shortcutLong: "Long break",
-  shortcutPreview: "15s preview",
-  shortcutSnooze: "Snooze break",
-  shortcutPause: "Pause / resume",
-  shortcutEsc: "Dismiss break",
 };
 
 export function getMessages(lang: ResolvedLang): Messages {

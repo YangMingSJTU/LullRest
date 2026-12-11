@@ -1,30 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 
+import { useAppSnapshot } from "../shared/hooks";
 import { getMessages, resolveLanguage } from "../shared/i18n";
-import { AppSnapshot, EVENT_STATE_CHANGED } from "../shared/types";
+import { SmoothRing } from "../shared/TickDial";
 
 export function CapsuleApp() {
-  const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    invoke<AppSnapshot>("get_snapshot")
-      .then((snap) => {
-        if (active) setSnapshot(snap);
-      })
-      .catch(() => {});
-
-    const unlistenPromise = listen<AppSnapshot>(EVENT_STATE_CHANGED, (event) => {
-      if (active) setSnapshot(event.payload);
-    });
-
-    return () => {
-      active = false;
-      void unlistenPromise.then((fn) => fn());
-    };
-  }, []);
+  const [snapshot] = useAppSnapshot();
 
   const lang = useMemo(
     () => resolveLanguage(snapshot?.config.language ?? "system"),
@@ -36,32 +18,39 @@ export function CapsuleApp() {
     return null;
   }
 
-  const { kind, remainingSec } = snapshot.phase;
+  const { kind, remainingSec, totalSec, trial } = snapshot.phase;
   const isLong = kind === "long";
+  const frac = Math.max(0, Math.min(1, remainingSec / Math.max(1, totalSec)));
+  const ringColor = isLong ? "#e6c69c" : "#eef2f8";
 
   return (
     <div className="capsule-shell">
       <div className="capsule-pill">
-        <span className={`capsule-dot ${isLong ? "is-long" : ""}`} />
+        <div className="capsule-ring">
+          <SmoothRing
+            size={20}
+            radius={8}
+            strokeWidth={2}
+            progress={frac}
+            activeColor={ringColor}
+            trackColor="rgba(255, 255, 255, 0.16)"
+          />
+        </div>
         <span className="capsule-text">
           {isLong ? t.capsuleLongLabel(remainingSec) : t.capsuleShortLabel(remainingSec)}
         </span>
-        <div className="capsule-actions">
-          <button
-            type="button"
-            className="capsule-btn"
-            onClick={() => void invoke("snooze_break")}
-          >
-            {t.capsuleSnooze(snapshot.config.snoozeDurationMin)}
-          </button>
-          <button
-            type="button"
-            className="capsule-btn capsule-btn-primary"
-            onClick={() => void invoke("trigger_rest_now", { kind })}
-          >
-            {t.capsuleRestNow}
-          </button>
-        </div>
+        <button
+          type="button"
+          className="capsule-btn-primary"
+          onClick={() =>
+            void invoke("trigger_rest_now", {
+              kind,
+              trial: Boolean(trial ?? snapshot.isTrial),
+            })
+          }
+        >
+          {t.capsuleRestNow}
+        </button>
       </div>
     </div>
   );

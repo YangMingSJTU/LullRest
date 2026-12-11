@@ -1,3 +1,4 @@
+mod fsm;
 mod overlay;
 mod scheduler;
 mod shortcuts;
@@ -7,11 +8,12 @@ mod system;
 mod tray;
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use tauri::{AppHandle, Manager, RunEvent, State, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 use scheduler::AppScheduler;
-use state::{AppConfig, AppSnapshot, BreakKind};
+use state::{lock_or_recover, AppConfig, AppSnapshot, BreakKind};
 
 static BOOTSTRAPPED: AtomicBool = AtomicBool::new(false);
 
@@ -21,8 +23,12 @@ fn get_snapshot(scheduler: State<'_, AppScheduler>) -> AppSnapshot {
 }
 
 #[tauri::command]
-async fn trigger_blink(app: AppHandle, scheduler: State<'_, AppScheduler>) -> Result<(), ()> {
-    scheduler.trigger_blink(&app);
+async fn trigger_blink(
+    app: AppHandle,
+    scheduler: State<'_, AppScheduler>,
+    trial: Option<bool>,
+) -> Result<(), ()> {
+    scheduler.trigger_blink(&app, trial.unwrap_or(false));
     Ok(())
 }
 
@@ -31,8 +37,9 @@ async fn trigger_preview(
     app: AppHandle,
     scheduler: State<'_, AppScheduler>,
     kind: BreakKind,
+    trial: Option<bool>,
 ) -> Result<(), ()> {
-    scheduler.trigger_preview(&app, kind);
+    scheduler.trigger_preview(&app, kind, trial.unwrap_or(false));
     Ok(())
 }
 
@@ -41,14 +48,10 @@ async fn trigger_rest_now(
     app: AppHandle,
     scheduler: State<'_, AppScheduler>,
     kind: BreakKind,
+    trial: Option<bool>,
 ) -> Result<(), ()> {
-    scheduler.trigger_rest_now(&app, kind);
+    scheduler.trigger_rest_now(&app, kind, trial.unwrap_or(false));
     Ok(())
-}
-
-#[tauri::command]
-fn snooze_break(app: AppHandle, scheduler: State<'_, AppScheduler>) {
-    scheduler.snooze(&app);
 }
 
 #[tauri::command]
@@ -67,13 +70,22 @@ fn toggle_pause(app: AppHandle, scheduler: State<'_, AppScheduler>) {
 }
 
 #[tauri::command]
-fn pause_for_minutes(app: AppHandle, scheduler: State<'_, AppScheduler>, minutes: Option<u32>) {
-    scheduler.pause_for_minutes(&app, minutes);
+fn resume_timer(app: AppHandle, scheduler: State<'_, AppScheduler>) {
+    scheduler.resume(&app);
 }
 
 #[tauri::command]
-fn resume_timer(app: AppHandle, scheduler: State<'_, AppScheduler>) {
-    scheduler.resume(&app);
+fn reset_timer(app: AppHandle, scheduler: State<'_, AppScheduler>) {
+    scheduler.reset_timer(&app);
+}
+
+#[tauri::command]
+fn update_pause_shortcut(
+    app: AppHandle,
+    scheduler: State<'_, AppScheduler>,
+    shortcut: String,
+) -> Result<String, String> {
+    scheduler.update_pause_shortcut(&app, shortcut)
 }
 
 #[tauri::command]
@@ -123,6 +135,11 @@ fn quit_app(app: AppHandle, scheduler: State<'_, AppScheduler>) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let Some(single_instance) = system::acquire_single_instance() else {
+        return;
+    };
+    let single_instance_slot = Mutex::new(Some(single_instance));
+
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
@@ -168,12 +185,12 @@ pub fn run() {
             trigger_blink,
             trigger_preview,
             trigger_rest_now,
-            snooze_break,
             skip_rest,
             extend_rest,
             toggle_pause,
-            pause_for_minutes,
             resume_timer,
+            reset_timer,
+            update_pause_shortcut,
             update_config,
             open_main_page,
             take_pending_page,
@@ -185,9 +202,16 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building LullRest application");
 
-    app.run(|app_handle, event| match event {
+    app.run(move |app_handle, event| match event {
         RunEvent::Ready => {
             if !BOOTSTRAPPED.swap(true, Ordering::SeqCst) {
+                if let Some(guard) = lock_or_recover(&single_instance_slot).take() {
+                    let wake_handle = app_handle.clone();
+                    guard.spawn_wake_listener(move || {
+                        overlay::open_main_page(&wake_handle, "home");
+                    });
+                }
+
                 let handle = app_handle.clone();
                 tauri::async_runtime::spawn(async move {
                     let launched_via_autostart = std::env::args().any(|arg| arg == "--autostart");
@@ -211,7 +235,10 @@ pub fn run() {
                         eprintln!("[LullRest] Failed to setup system tray: {}", err);
                     }
 
-                    shortcuts::register_default_shortcuts(&handle);
+                    shortcuts::register_default_shortcuts(
+                        &handle,
+                        &initial_snap.config.pause_shortcut,
+                    );
                     overlay::ensure_tray_menu_window(&handle);
 
                     let monitor_count = overlay::ensure_monitor_windows(&handle);

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "../shared/tokens.css";
 @custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
@@ -11,11 +12,12 @@
     overflow: hidden;
     user-select: none;
     -webkit-user-select: none;
-    font-family: "PingFang SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--win-bg);
+    color: var(--text-primary);
+    font-family: "PingFang SC", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
     -webkit-font-smoothing: antialiased;
   }
 
-  /* Eliminate harsh browser default blue focus rings */
   button:focus,
   input:focus,
   select:focus {
@@ -24,15 +26,14 @@
 
   button:focus-visible,
   input:focus-visible {
-    outline: 1.5px solid rgba(100, 106, 115, 0.35);
+    outline: 1.5px solid rgba(130, 140, 160, 0.45);
     outline-offset: 1px;
   }
 }
 
-/* Feishu-like clean thin scrollbar */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 
 ::-webkit-scrollbar-track {
@@ -40,42 +41,179 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(143, 149, 158, 0.28);
+  background: var(--card-border);
   border-radius: 999px;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(143, 149, 158, 0.48);
+@layer components {
+  /* Ambient breathing aura behind dial */
+  .lull-aura-blob {
+    position: absolute;
+    width: 360px;
+    height: 360px;
+    border-radius: 999px;
+    left: 32%;
+    top: 45%;
+    transform: translate(-50%, -50%);
+    filter: blur(44px);
+    pointer-events: none;
+    animation: lull-breathe-aura 6.8s ease-in-out infinite;
+    transition: background 0.8s ease, opacity 0.5s ease;
+  }
+
+  .lull-halo-outer {
+    position: absolute;
+    inset: -4px;
+    border-radius: 999px;
+    border: 1px solid var(--card-border);
+    pointer-events: none;
+    animation: lull-halo-pulse 5.4s ease-in-out infinite;
+  }
+
+  /* Refined glass surface card */
+  .lull-card {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    box-shadow: var(--card-shadow), inset 0 1px 0 var(--card-highlight);
+  }
+
+  /* Tactile compact buttons */
+  .lull-btn-primary {
+    background: var(--btn-primary-bg);
+    color: var(--btn-primary-text);
+    box-shadow: var(--btn-primary-shadow);
+    transition: background 0.16s ease, transform 0.12s ease, box-shadow 0.16s ease;
+  }
+
+  .lull-btn-primary:hover {
+    background: var(--btn-primary-hover);
+    transform: translateY(-0.5px);
+  }
+
+  .lull-btn-primary:active {
+    transform: scale(0.97);
+  }
+
+  .lull-btn-secondary {
+    background: var(--card-bg);
+    color: var(--text-primary);
+    border: 1px solid var(--card-border);
+    box-shadow: var(--card-shadow), inset 0 1px 0 var(--card-highlight);
+    transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+  }
+
+  .lull-btn-secondary:hover {
+    background: var(--card-bg-hover);
+    transform: translateY(-0.5px);
+  }
+
+  .lull-btn-secondary:active {
+    transform: scale(0.97);
+  }
+
+  /* Live miniature dimming preview */
+  .dim-live-thumb {
+    position: relative;
+    width: 74px;
+    height: 44px;
+    flex-shrink: 0;
+    border-radius: 7px;
+    overflow: hidden;
+    background: linear-gradient(135deg, #dce3ed 0%, #aeb8c8 100%);
+    border: 1px solid var(--card-border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .dim-live-thumb::before {
+    content: "";
+    position: absolute;
+    inset: 6px 10px;
+    border-radius: 3.5px;
+    background: rgba(255, 255, 255, 0.78);
+  }
+
+  .dim-live-ring {
+    position: relative;
+    z-index: 2;
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    border: 1.5px solid rgba(255, 255, 255, 0.9);
+  }
+
+  /* Precision dimming range slider */
+  input[type="range"].lull-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 4px;
+    border-radius: 999px;
+    cursor: pointer;
+    outline: none;
+  }
+
+  input[type="range"].lull-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+    background: var(--btn-primary-bg);
+    border: 2px solid var(--win-bg);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+    cursor: pointer;
+    transition: transform 0.14s ease, box-shadow 0.14s ease;
+  }
+
+  input[type="range"].lull-slider::-webkit-slider-thumb:hover {
+    transform: scale(1.14);
+  }
+
+  input[type="range"].lull-slider::-webkit-slider-thumb:active {
+    transform: scale(1.04);
+  }
+
+  /* Physical keycap styling */
+  .lull-kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 22px;
+    padding: 0 6.5px;
+    border-radius: 6px;
+    border: 1px solid var(--card-border);
+    background: var(--kbd-bg);
+    box-shadow: var(--kbd-shadow);
+    font-family: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+    font-size: 10.5px;
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
 }
 
-/* Refined thin range slider */
-input[type="range"].lull-slider {
-  -webkit-appearance: none;
-  appearance: none;
-  height: 4px;
-  border-radius: 999px;
-  outline: none;
+@keyframes lull-breathe-aura {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) scale(0.92);
+    opacity: 0.6;
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.1);
+    opacity: 1;
+  }
 }
 
-input[type="range"].lull-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 999px;
-  background: #ffffff;
-  border: 2px solid #1f2329;
-  box-shadow: 0 1px 3px rgba(31, 35, 41, 0.18);
-  cursor: pointer;
-  transition: transform 0.14s ease, box-shadow 0.14s ease;
-}
-
-.dark input[type="range"].lull-slider::-webkit-slider-thumb {
-  background: #ebecef;
-  border: 2px solid #1c1d21;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
-}
-
-input[type="range"].lull-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.12);
+@keyframes lull-halo-pulse {
+  0%,
+  100% {
+    transform: scale(0.982);
+    opacity: 0.34;
+  }
+  50% {
+    transform: scale(1.032);
+    opacity: 0.78;
+  }
 }
