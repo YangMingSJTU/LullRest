@@ -22,13 +22,13 @@ jobs:
             artifact_name: lullrest-windows-x64
           - platform: macos-latest
             rust_target: aarch64-apple-darwin
-            bundle: dmg
-            args: "--target aarch64-apple-darwin --bundles dmg"
+            bundle: app
+            args: "--target aarch64-apple-darwin --bundles app"
             artifact_name: lullrest-macos-arm64
           - platform: macos-latest
             rust_target: x86_64-apple-darwin
-            bundle: dmg
-            args: "--target x86_64-apple-darwin --bundles dmg"
+            bundle: app
+            args: "--target x86_64-apple-darwin --bundles app"
             artifact_name: lullrest-macos-x64
 
     runs-on: ${{ matrix.platform }}
@@ -70,14 +70,18 @@ jobs:
         if: matrix.platform == 'macos-latest'
         shell: bash
         run: |
-          mkdir -p release-assets
+          mkdir -p release-assets dmg-stage
+          APP_PATH="src-tauri/target/${{ matrix.rust_target }}/release/bundle/macos/LullRest.app"
+          codesign --force --deep --sign - "$APP_PATH"
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          cp -R "$APP_PATH" dmg-stage/LullRest.app
+          ln -s /Applications dmg-stage/Applications
           if [ "${{ matrix.rust_target }}" = "aarch64-apple-darwin" ]; then
-            DMG=$(ls src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*_aarch64.dmg | head -n 1)
-            cp "$DMG" release-assets/LullRest-macOS-AppleSilicon.dmg
+            OUT_DMG="release-assets/LullRest-macOS-AppleSilicon.dmg"
           else
-            DMG=$(ls src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*_x64.dmg | head -n 1)
-            cp "$DMG" release-assets/LullRest-macOS-Intel.dmg
+            OUT_DMG="release-assets/LullRest-macOS-Intel.dmg"
           fi
+          hdiutil create -volname "LullRest" -srcfolder dmg-stage -ov -format UDZO "$OUT_DMG"
 
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
@@ -111,13 +115,13 @@ jobs:
             '- **macOS (Apple Silicon M1–M4)**：`LullRest-macOS-AppleSilicon.dmg`' \
             '- **macOS (Intel)**：`LullRest-macOS-Intel.dmg`' \
             "" \
-            '> 注：开源版本暂未配置 Apple 商业签名，macOS 首次打开若提示“无法验证开发者”，可在「系统设置 → 隐私与安全性」中选择仍要打开，或在终端执行：' \
+            '> **macOS 提示“已损坏，无法打开”**：并非文件损坏，而是开源版未配置 Apple 商业签名公证。将 `LullRest.app` 拖入「应用程序」后，在终端执行一次即可正常打开：' \
             '> `xattr -cr /Applications/LullRest.app`' \
             > release_notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-assets/* --clobber
-            gh release edit "$TAG" --notes-file release_notes.md --latest
+            gh release edit "$TAG" --latest
           else
             gh release create "$TAG" release-assets/* \
               --title "轻息 · LullRest ${TAG}" \

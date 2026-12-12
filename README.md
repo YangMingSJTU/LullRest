@@ -28,17 +28,11 @@
 | **macOS** | Intel 芯片 Mac (x64) | [**下载 DMG (x64)**](https://github.com/YangMingSJTU/LullRest/releases/latest/download/LullRest-macOS-Intel.dmg) |
 
 > 查看完整更新日志与历史版本：[Releases Latest](https://github.com/YangMingSJTU/LullRest/releases/latest)
-
-<details>
-<summary>macOS 首次打开提示“无法验证开发者”处理方法</summary>
-
-由于开源版本暂未配置 Apple 商业签名，首次启动可在「系统设置 → 隐私与安全性」中点击**仍要打开**，或在终端执行一次：
-
-```bash
-xattr -cr /Applications/LullRest.app
-```
-
-</details>
+>
+> **macOS 提示“「LullRest.app」已损坏，无法打开”**：并非文件损坏，而是开源版本未配置 Apple 商业签名与公证，系统对浏览器下载文件默认附加了隔离标记（Gatekeeper）。将 `LullRest.app` 拖入「应用程序」后，在终端执行一次以下指令即可正常打开：
+> ```bash
+> xattr -cr /Applications/LullRest.app
+> ```
 
 ---
 
