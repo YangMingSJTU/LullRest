@@ -1,3 +1,4 @@
+mod debug;
 mod fsm;
 mod overlay;
 mod scheduler;
@@ -12,6 +13,7 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Manager, RunEvent, State, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
+use debug::{DebugHub, DebugSnapshot};
 use scheduler::AppScheduler;
 use state::{lock_or_recover, AppConfig, AppSnapshot, BreakKind};
 
@@ -143,6 +145,69 @@ fn open_external_url(url: String) -> Result<(), String> {
     system::open_external_url(&url)
 }
 
+#[tauri::command]
+fn get_debug_snapshot(debug: State<'_, DebugHub>) -> DebugSnapshot {
+    debug.snapshot()
+}
+
+#[tauri::command]
+fn set_debug_mode(
+    app: AppHandle,
+    debug: State<'_, DebugHub>,
+    enabled: bool,
+) -> DebugSnapshot {
+    shortcuts::set_debug_hotkeys(&app, enabled);
+    let mut snap = debug.set_enabled(enabled);
+    if enabled {
+        let idle_sec = system::idle_seconds();
+        let fullscreen_now = system::is_fullscreen_or_dnd_active();
+        let screen_locked = system::is_screen_locked();
+        let (fg_class, fg_title) = system::foreground_window_info();
+        debug.record_sensors(
+            &app,
+            idle_sec,
+            fullscreen_now,
+            screen_locked,
+            fg_class,
+            fg_title,
+        );
+        snap = debug.snapshot();
+    }
+    DebugHub::emit_to_main(&app, &snap);
+    snap
+}
+
+#[tauri::command]
+fn debug_clear_logs(app: AppHandle, debug: State<'_, DebugHub>) -> DebugSnapshot {
+    let snap = debug.clear_logs();
+    DebugHub::emit_to_main(&app, &snap);
+    snap
+}
+
+#[tauri::command]
+fn debug_fast_forward(
+    app: AppHandle,
+    debug: State<'_, DebugHub>,
+    scheduler: State<'_, AppScheduler>,
+    break_sec: Option<u32>,
+    blink_sec: Option<u32>,
+) -> Result<(), String> {
+    if !debug.is_enabled() {
+        return Err("Debug mode is not enabled".to_string());
+    }
+    scheduler.fast_forward(&app, break_sec, blink_sec);
+    Ok(())
+}
+
+#[tauri::command]
+fn debug_open_data_dir(app: AppHandle, debug: State<'_, DebugHub>) -> Result<(), String> {
+    if !debug.is_enabled() {
+        return Err("Debug mode is not enabled".to_string());
+    }
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    system::open_directory(&dir)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let Some(single_instance) = system::acquire_single_instance() else {
@@ -169,6 +234,7 @@ pub fn run() {
             let stats = store::load_today_stats(handle);
             let scheduler = AppScheduler::new_with_data(config, stats, 1);
             app.manage(scheduler);
+            app.manage(DebugHub::new());
             Ok(())
         })
         .on_window_event(|window, event| match event {
@@ -209,6 +275,11 @@ pub fn run() {
             set_autostart_enabled,
             get_app_version,
             open_external_url,
+            get_debug_snapshot,
+            set_debug_mode,
+            debug_clear_logs,
+            debug_fast_forward,
+            debug_open_data_dir,
             quit_app,
         ])
         .build(tauri::generate_context!())

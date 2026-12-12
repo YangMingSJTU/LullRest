@@ -6,6 +6,7 @@ use tauri::{
     WebviewWindowBuilder,
 };
 
+use crate::debug::{DebugHub, EVENT_DEBUG_CHANGED};
 use crate::scheduler::AppScheduler;
 use crate::state::{lock_or_recover, Phase, EVENT_NAVIGATE, EVENT_STATE_CHANGED};
 
@@ -428,6 +429,12 @@ fn hydrate_window_snapshot(app: &AppHandle, win: &WebviewWindow) {
     if let Some(scheduler) = app.try_state::<AppScheduler>() {
         let snap = scheduler.snapshot();
         let _ = win.emit(EVENT_STATE_CHANGED, &snap);
+    }
+    if win.label() == "main" {
+        if let Some(dbg) = app.try_state::<DebugHub>() {
+            let debug_snap = dbg.snapshot();
+            let _ = win.emit(EVENT_DEBUG_CHANGED, &debug_snap);
+        }
     }
 }
 

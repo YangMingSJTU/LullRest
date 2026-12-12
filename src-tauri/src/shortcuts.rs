@@ -4,14 +4,12 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 use crate::scheduler::AppScheduler;
-use crate::state::{default_pause_shortcut, lock_or_recover};
-#[cfg(debug_assertions)]
-use crate::state::BreakKind;
+use crate::state::{default_pause_shortcut, lock_or_recover, BreakKind};
 
 static ESCAPE_REGISTERED: AtomicBool = AtomicBool::new(false);
+static DEBUG_HOTKEYS_ENABLED: AtomicBool = AtomicBool::new(false);
 static ACTIVE_PAUSE_SHORTCUT: Mutex<Option<Shortcut>> = Mutex::new(None);
 
-#[cfg(debug_assertions)]
 fn debug_modifiers() -> Modifiers {
     #[cfg(target_os = "macos")]
     {
@@ -198,8 +196,7 @@ pub fn handle_shortcut_event(app: &AppHandle, shortcut: &Shortcut, state: Shortc
             return;
         }
 
-        #[cfg(debug_assertions)]
-        if shortcut.mods == debug_modifiers() {
+        if DEBUG_HOTKEYS_ENABLED.load(Ordering::Relaxed) && shortcut.mods == debug_modifiers() {
             match shortcut.key {
                 Code::Digit1 => scheduler.trigger_blink(&app_handle, true),
                 Code::Digit2 => scheduler.trigger_rest_now(&app_handle, BreakKind::Short, true),
@@ -222,20 +219,30 @@ pub fn register_default_shortcuts(app: &AppHandle, pause_spec: &str) {
             let _ = register_pause_shortcut(app, &fallback);
         }
     }
+}
 
-    #[cfg(debug_assertions)]
-    {
-        let mods = debug_modifiers();
-        let keys = [Code::Digit1, Code::Digit2, Code::Digit3, Code::Digit4];
-        let gs = app.global_shortcut();
+/// Dynamically registers or unregisters runtime debug trial shortcuts (Digit1-4).
+pub fn set_debug_hotkeys(app: &AppHandle, enable: bool) {
+    let mods = debug_modifiers();
+    let keys = [Code::Digit1, Code::Digit2, Code::Digit3, Code::Digit4];
+    let gs = app.global_shortcut();
+
+    if enable {
+        if !DEBUG_HOTKEYS_ENABLED.swap(true, Ordering::SeqCst) {
+            for key in keys {
+                let shortcut = Shortcut::new(Some(mods), key);
+                if let Err(err) = gs.register(shortcut) {
+                    eprintln!(
+                        "[LullRest] Failed to register debug shortcut {:?}: {}",
+                        shortcut, err
+                    );
+                }
+            }
+        }
+    } else if DEBUG_HOTKEYS_ENABLED.swap(false, Ordering::SeqCst) {
         for key in keys {
             let shortcut = Shortcut::new(Some(mods), key);
-            if let Err(err) = gs.register(shortcut) {
-                eprintln!(
-                    "[LullRest] Failed to register debug shortcut {:?}: {}",
-                    shortcut, err
-                );
-            }
+            let _ = gs.unregister(shortcut);
         }
     }
 }

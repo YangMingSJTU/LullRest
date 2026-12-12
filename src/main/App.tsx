@@ -4,6 +4,8 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { Minus, Moon, Sun, X } from "lucide-react";
 
+import { DebugView } from "../debug/DebugView";
+import { useDebugSnapshot } from "../debug/useDebugSnapshot";
 import { useAppSnapshot, useSyncTheme } from "../shared/hooks";
 import { getMessages, resolveLanguage } from "../shared/i18n";
 import { presentAppState } from "../shared/statePresenter";
@@ -13,14 +15,21 @@ import { TopTabButton } from "./components";
 import { FocusView } from "./FocusView";
 import { SettingsView } from "./SettingsView";
 
-type NavPage = "home" | "settings" | "about";
+type NavPage = "home" | "settings" | "about" | "debug";
 
 export function App() {
   const [snapshot, setSnapshot] = useAppSnapshot();
+  const { debug, setDebug, setDebugMode } = useDebugSnapshot();
   const [page, setPage] = useState<NavPage>("home");
   const [autostart, setAutostart] = useState(false);
 
   const isDark = useSyncTheme(snapshot?.config.theme ?? "system");
+
+  useEffect(() => {
+    if (!debug.enabled && page === "debug") {
+      setPage("home");
+    }
+  }, [debug.enabled, page]);
 
   useEffect(() => {
     let active = true;
@@ -176,6 +185,13 @@ export function App() {
             label={t.navAbout}
             onClick={() => setPage("about")}
           />
+          {debug.enabled && (
+            <TopTabButton
+              active={page === "debug"}
+              label={t.navDebug}
+              onClick={() => setPage("debug")}
+            />
+          )}
         </nav>
 
         {/* Right: Quick Theme + Window Controls */}
@@ -220,8 +236,29 @@ export function App() {
           onToggleAutostart={handleToggleAutostart}
           onPatchConfig={patchConfig}
         />
+      ) : page === "debug" && debug.enabled ? (
+        <DebugView
+          snapshot={snapshot}
+          debug={debug}
+          lang={lang}
+          onClearLogs={setDebug}
+          onExit={() => {
+            setPage("home");
+            void setDebugMode(false);
+          }}
+        />
       ) : (
-        <AboutView t={t} />
+        <AboutView
+          t={t}
+          debugEnabled={debug.enabled}
+          onUnlockDebug={() => {
+            void setDebugMode(true).then((snap) => {
+              if (snap?.enabled) {
+                setPage("debug");
+              }
+            });
+          }}
+        />
       )}
     </div>
   );

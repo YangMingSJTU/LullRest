@@ -4,8 +4,9 @@
 
 use crate::state::{
     AppConfig, AppSnapshot, BreakKind, GlobalStatus, Phase, StateTransition, SuppressReason,
-    TodayStats, FULLSCREEN_EXIT_BUFFER_SEC, IDLE_LONG_RESET_SEC, IDLE_SHORT_RESET_SEC,
-    WAKE_LONG_RESET_SEC, WAKE_SHORT_RESET_SEC,
+    TodayStats, FULLSCREEN_EXIT_BUFFER_SEC, FULLSCREEN_IDLE_FALLBACK_SEC, IDLE_FREEZE_SEC,
+    IDLE_NATURAL_RESET_SEC, LOCK_LONG_RESET_SEC, LOCK_SHORT_RESET_SEC, WAKE_LONG_RESET_SEC,
+    WAKE_SHORT_RESET_SEC,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,6 +135,7 @@ pub enum StateEvent {
         today: String,
         idle_sec: u32,
         fullscreen_now: bool,
+        screen_locked: bool,
     },
     SystemWake {
         today: String,
@@ -168,6 +170,10 @@ pub enum StateEvent {
     UpdateConfig(AppConfig),
     UpdatePauseShortcut(String),
     UpdateMonitorCount(usize),
+    FastForward {
+        break_sec: Option<u32>,
+        blink_sec: Option<u32>,
+    },
 }
 
 #[derive(Debug, Default)]
@@ -197,6 +203,9 @@ pub struct FsmCore {
     pub chime_seq: u64,
     pub phase_generation: u64,
     pub ticks_since_stats_save: u32,
+    pub lock_away_sec: u32,
+    pub last_idle_sec: u32,
+    pub focus_counted_while_idle_sec: u32,
 }
 
 impl FsmCore {
@@ -219,6 +228,9 @@ impl FsmCore {
             chime_seq: 0,
             phase_generation: 0,
             ticks_since_stats_save: 0,
+            lock_away_sec: 0,
+            last_idle_sec: 0,
+            focus_counted_while_idle_sec: 0,
         }
     }
 
@@ -274,10 +286,24 @@ impl FsmCore {
                 date: today.to_string(),
                 ..TodayStats::default()
             };
+            self.focus_counted_while_idle_sec = 0;
             self.stats_dirty = true;
             true
         } else {
             false
+        }
+    }
+
+    /// ActivityWatch-style backdating: reclaim `active_focus_sec` counted while the user was
+    /// already away prior to crossing the idle freeze threshold.
+    fn backdate_idle_focus(&mut self) {
+        if self.focus_counted_while_idle_sec > 0 {
+            self.stats.active_focus_sec = self
+                .stats
+                .active_focus_sec
+                .saturating_sub(self.focus_counted_while_idle_sec);
+            self.focus_counted_while_idle_sec = 0;
+            self.stats_dirty = true;
         }
     }
 
@@ -286,6 +312,7 @@ impl FsmCore {
             BreakKind::Short => self.config.short_break_duration_sec,
             BreakKind::Long => self.config.long_break_duration_sec,
         };
+        self.focus_counted_while_idle_sec = 0;
         self.phase_generation += 1;
         MachineState::Resting {
             kind,
@@ -312,9 +339,20 @@ impl FsmCore {
                 today,
                 idle_sec,
                 fullscreen_now,
+                screen_locked,
             } => {
                 if self.rollover_date_if_needed(&today) {
                     fx.persist_stats = true;
+                }
+
+                if idle_sec == 0 || idle_sec < self.last_idle_sec {
+                    self.focus_counted_while_idle_sec = 0;
+                }
+                self.last_idle_sec = idle_sec;
+                if screen_locked {
+                    self.lock_away_sec = self.lock_away_sec.saturating_add(1);
+                } else {
+                    self.lock_away_sec = 0;
                 }
 
                 self.ticks_since_stats_save += 1;
@@ -336,47 +374,84 @@ impl FsmCore {
                 );
                 let in_trial = self.state.is_trial();
 
-                // 1. Idle / Lock-screen auto-pause & reset (never interrupts Resting or Trial)
+                // 1. Hard Away (Lock-screen / Screensaver): freeze immediately, reset at 1m / 5m.
                 if !in_rest_or_dismiss
                     && !in_trial
                     && self.config.idle_auto_reset
-                    && idle_sec >= IDLE_SHORT_RESET_SEC
+                    && screen_locked
                 {
-                    self.fullscreen_deferred_break = false;
-                    self.next_break_sec = self.config.short_break_interval_min * 60;
-                    self.next_blink_sec = self.config.blink_interval_sec;
-                    if idle_sec >= IDLE_LONG_RESET_SEC {
+                    self.backdate_idle_focus();
+                    let away_sec = self.lock_away_sec.max(idle_sec);
+                    if away_sec >= LOCK_SHORT_RESET_SEC {
+                        self.fullscreen_deferred_break = false;
+                        self.next_break_sec = self.config.short_break_interval_min * 60;
+                        self.next_blink_sec = self.config.blink_interval_sec;
+                    }
+                    if away_sec >= LOCK_LONG_RESET_SEC {
                         self.short_cycle_count = 0;
                     }
                     if !matches!(self.state, MachineState::Suppressed(SuppressKind::Idle)) {
                         self.phase_generation += 1;
                         self.state = MachineState::Suppressed(SuppressKind::Idle);
-                        reason = "idle_detected";
+                        reason = "screen_locked";
                     }
                 }
-                // 2. Fullscreen DND: freeze BOTH break & blink timers cleanly
+                // 2. Fullscreen DND: higher priority than soft desktop idle so movies/meetings are
+                // not accidentally reset at 3-5m; 15m untouched acts as away fallback.
                 else if !in_rest_or_dismiss
                     && !in_trial
                     && self.config.fullscreen_dnd
                     && fullscreen_now
                 {
-                    if matches!(self.state, MachineState::Preview { .. }) {
-                        self.fullscreen_deferred_break = true;
-                    }
-                    if !matches!(
-                        self.state,
-                        MachineState::Suppressed(SuppressKind::Fullscreen)
-                    ) {
-                        self.phase_generation += 1;
-                        self.state = MachineState::Suppressed(SuppressKind::Fullscreen);
-                        reason = "fullscreen_detected";
+                    if self.config.idle_auto_reset && idle_sec >= FULLSCREEN_IDLE_FALLBACK_SEC {
+                        self.backdate_idle_focus();
+                        self.fullscreen_deferred_break = false;
+                        self.next_break_sec = self.config.short_break_interval_min * 60;
+                        self.next_blink_sec = self.config.blink_interval_sec;
+                        self.short_cycle_count = 0;
+                        if !matches!(self.state, MachineState::Suppressed(SuppressKind::Idle)) {
+                            self.phase_generation += 1;
+                            self.state = MachineState::Suppressed(SuppressKind::Idle);
+                            reason = "fullscreen_idle_fallback";
+                        }
+                    } else {
+                        if matches!(self.state, MachineState::Preview { .. }) {
+                            self.fullscreen_deferred_break = true;
+                        }
+                        if !matches!(
+                            self.state,
+                            MachineState::Suppressed(SuppressKind::Fullscreen)
+                        ) {
+                            self.phase_generation += 1;
+                            self.state = MachineState::Suppressed(SuppressKind::Fullscreen);
+                            reason = "fullscreen_detected";
+                        }
                     }
                 }
-                // 3. Normal state progression
+                // 3. Soft Desktop Idle: freeze + backdate focus at 3m; reset timers only at 5m.
+                else if !in_rest_or_dismiss
+                    && !in_trial
+                    && self.config.idle_auto_reset
+                    && idle_sec >= IDLE_FREEZE_SEC
+                {
+                    self.backdate_idle_focus();
+                    if !matches!(self.state, MachineState::Suppressed(SuppressKind::Idle)) {
+                        self.phase_generation += 1;
+                        self.state = MachineState::Suppressed(SuppressKind::Idle);
+                        reason = "idle_detected";
+                    }
+                    if idle_sec >= IDLE_NATURAL_RESET_SEC {
+                        self.fullscreen_deferred_break = false;
+                        self.next_break_sec = self.config.short_break_interval_min * 60;
+                        self.next_blink_sec = self.config.blink_interval_sec;
+                        self.short_cycle_count = 0;
+                    }
+                }
+                // 4. Normal state progression
                 else {
                     // Leaving Suppressed -> return cleanly to Active
                     if let MachineState::Suppressed(kind) = self.state {
-                        if kind == SuppressKind::Fullscreen {
+                        if kind == SuppressKind::Fullscreen || self.fullscreen_deferred_break {
                             let min_after_exit =
                                 self.config.preview_duration_sec + FULLSCREEN_EXIT_BUFFER_SEC;
                             if self.fullscreen_deferred_break
@@ -385,16 +460,22 @@ impl FsmCore {
                                 self.next_break_sec = min_after_exit;
                             }
                             self.fullscreen_deferred_break = false;
-                            reason = "fullscreen_exited";
-                        } else {
-                            reason = "idle_resumed";
                         }
+                        reason = if kind == SuppressKind::Fullscreen {
+                            "fullscreen_exited"
+                        } else {
+                            "idle_resumed"
+                        };
                         self.state = MachineState::Active;
                     }
 
                     match self.state.clone() {
                         MachineState::Active => {
                             self.stats.active_focus_sec += 1;
+                            if idle_sec > 0 {
+                                self.focus_counted_while_idle_sec =
+                                    self.focus_counted_while_idle_sec.saturating_add(1);
+                            }
                             self.stats_dirty = true;
 
                             if self.next_break_sec > 0 {
@@ -440,6 +521,10 @@ impl FsmCore {
                         MachineState::Blink { trial, .. } => {
                             if !trial {
                                 self.stats.active_focus_sec += 1;
+                                if idle_sec > 0 {
+                                    self.focus_counted_while_idle_sec =
+                                        self.focus_counted_while_idle_sec.saturating_add(1);
+                                }
                                 self.stats_dirty = true;
                                 if self.next_break_sec > 1 {
                                     self.next_break_sec -= 1;
@@ -526,6 +611,7 @@ impl FsmCore {
                     fx.persist_stats = true;
                 }
                 if slept_sec >= WAKE_SHORT_RESET_SEC {
+                    self.focus_counted_while_idle_sec = 0;
                     self.next_break_sec = self.config.short_break_interval_min * 60;
                     self.next_blink_sec = self.config.blink_interval_sec;
                     self.fullscreen_deferred_break = false;
@@ -564,6 +650,7 @@ impl FsmCore {
             StateEvent::ResetTimer => {
                 self.paused_before_trial = false;
                 self.fullscreen_deferred_break = false;
+                self.focus_counted_while_idle_sec = 0;
                 self.next_break_sec = self.config.short_break_interval_min * 60;
                 self.next_blink_sec = self.config.blink_interval_sec;
                 self.phase_generation += 1;
@@ -775,6 +862,25 @@ impl FsmCore {
                     self.monitor_count = count;
                 }
             }
+
+            StateEvent::FastForward {
+                break_sec,
+                blink_sec,
+            } => {
+                if let Some(sec) = break_sec {
+                    self.next_break_sec = sec.max(1);
+                }
+                if let Some(sec) = blink_sec {
+                    self.next_blink_sec = sec.max(1);
+                }
+                self.paused_before_trial = false;
+                self.fullscreen_deferred_break = false;
+                if !matches!(self.state, MachineState::Active) {
+                    self.phase_generation += 1;
+                    self.state = MachineState::Active;
+                    reason = "debug_fast_forward";
+                }
+            }
         }
 
         // Compute automatic transition side-effects from before/after diff
@@ -828,6 +934,7 @@ mod tests {
             today: "2026-12-11".into(),
             idle_sec: 0,
             fullscreen_now: false,
+            screen_locked: false,
         });
 
         assert_eq!(fsm.state, MachineState::Active);
@@ -846,6 +953,7 @@ mod tests {
             today: "2026-12-11".into(),
             idle_sec: 0,
             fullscreen_now: true,
+            screen_locked: false,
         });
 
         assert_eq!(fsm.snapshot().status, GlobalStatus::FullscreenDnd);
@@ -860,6 +968,7 @@ mod tests {
             today: "2026-12-11".into(),
             idle_sec: 0,
             fullscreen_now: false,
+            screen_locked: false,
         });
 
         assert_eq!(fsm.snapshot().status, GlobalStatus::Active);
@@ -871,38 +980,186 @@ mod tests {
     }
 
     #[test]
-    fn idle_resets_short_and_long_cycle_and_resumes() {
+    fn soft_idle_freezes_and_backdates_at_3m_then_resets_at_5m() {
         let mut fsm = test_fsm();
-        fsm.next_break_sec = 250;
-        fsm.next_blink_sec = 40;
+        fsm.next_break_sec = 600;
+        fsm.next_blink_sec = 220;
         fsm.short_cycle_count = 2;
 
-        // 1 min idle -> resets 20m break + 3m blink, keeps cycle
+        // 10s of active input -> 10s real focus time
+        for _ in 0..10 {
+            fsm.reduce(StateEvent::Tick {
+                today: "2026-12-11".into(),
+                idle_sec: 0,
+                fullscreen_now: false,
+                screen_locked: false,
+            });
+        }
+        assert_eq!(fsm.stats.active_focus_sec, 10);
+
+        // Next 179s with no input -> still Active, but idle focus is tracked
+        for s in 1..IDLE_FREEZE_SEC {
+            fsm.reduce(StateEvent::Tick {
+                today: "2026-12-11".into(),
+                idle_sec: s,
+                fullscreen_now: false,
+                screen_locked: false,
+            });
+        }
+        assert_eq!(fsm.snapshot().status, GlobalStatus::Active);
+        assert_eq!(fsm.stats.active_focus_sec, 10 + IDLE_FREEZE_SEC - 1);
+
+        // At 180s (3m): freeze into IdlePaused WITHOUT resetting timers, and backdate focus time!
+        let saved_break = fsm.next_break_sec;
+        let saved_blink = fsm.next_blink_sec;
         fsm.reduce(StateEvent::Tick {
             today: "2026-12-11".into(),
-            idle_sec: IDLE_SHORT_RESET_SEC,
+            idle_sec: IDLE_FREEZE_SEC,
             fullscreen_now: false,
+            screen_locked: false,
         });
         assert_eq!(fsm.snapshot().status, GlobalStatus::IdlePaused);
-        assert_eq!(fsm.next_break_sec, fsm.config.short_break_interval_min * 60);
-        assert_eq!(fsm.next_blink_sec, fsm.config.blink_interval_sec);
+        assert_eq!(fsm.next_break_sec, saved_break);
+        assert_eq!(fsm.next_blink_sec, saved_blink);
         assert_eq!(fsm.short_cycle_count, 2);
+        assert_eq!(fsm.stats.active_focus_sec, 10);
 
-        // 5 min idle -> also resets long cycle count
-        fsm.reduce(StateEvent::Tick {
-            today: "2026-12-11".into(),
-            idle_sec: IDLE_LONG_RESET_SEC,
-            fullscreen_now: false,
-        });
-        assert_eq!(fsm.short_cycle_count, 0);
-
-        // User returns
+        // Returning before 5m (e.g. 4m reading without mouse) resumes existing countdown
         fsm.reduce(StateEvent::Tick {
             today: "2026-12-11".into(),
             idle_sec: 0,
             fullscreen_now: false,
+            screen_locked: false,
         });
         assert_eq!(fsm.snapshot().status, GlobalStatus::Active);
+        assert_eq!(fsm.next_break_sec, saved_break - 1);
+
+        // Reaching 5m idle triggers Natural Break reset for both short break & long cycle
+        fsm.reduce(StateEvent::Tick {
+            today: "2026-12-11".into(),
+            idle_sec: IDLE_NATURAL_RESET_SEC,
+            fullscreen_now: false,
+            screen_locked: false,
+        });
+        assert_eq!(fsm.snapshot().status, GlobalStatus::IdlePaused);
+        assert_eq!(fsm.next_break_sec, fsm.config.short_break_interval_min * 60);
+        assert_eq!(fsm.next_blink_sec, fsm.config.blink_interval_sec);
+        assert_eq!(fsm.short_cycle_count, 0);
+    }
+
+    #[test]
+    fn screen_lock_freezes_immediately_resets_short_at_1m_and_long_at_5m() {
+        let mut fsm = test_fsm();
+        fsm.next_break_sec = 400;
+        fsm.next_blink_sec = 80;
+        fsm.short_cycle_count = 2;
+
+        // t=1s screen locked (even with idle_sec == 0): freezes immediately
+        let fx_lock = fsm.reduce(StateEvent::Tick {
+            today: "2026-12-11".into(),
+            idle_sec: 0,
+            fullscreen_now: false,
+            screen_locked: true,
+        });
+        assert_eq!(fsm.snapshot().status, GlobalStatus::IdlePaused);
+        assert_eq!(
+            fx_lock.transition.as_ref().map(|t| t.reason.as_str()),
+            Some("screen_locked")
+        );
+        assert_eq!(fsm.next_break_sec, 400);
+
+        // Brief lock < 60s preserves timers when unlocked
+        for _ in 2..=30 {
+            fsm.reduce(StateEvent::Tick {
+                today: "2026-12-11".into(),
+                idle_sec: 0,
+                fullscreen_now: false,
+                screen_locked: true,
+            });
+        }
+        assert_eq!(fsm.next_break_sec, 400);
+
+        // Reaching 60s locked resets 20m break & 3m blink, keeps cycle
+        for _ in 31..=LOCK_SHORT_RESET_SEC {
+            fsm.reduce(StateEvent::Tick {
+                today: "2026-12-11".into(),
+                idle_sec: 0,
+                fullscreen_now: false,
+                screen_locked: true,
+            });
+        }
+        assert_eq!(fsm.next_break_sec, fsm.config.short_break_interval_min * 60);
+        assert_eq!(fsm.next_blink_sec, fsm.config.blink_interval_sec);
+        assert_eq!(fsm.short_cycle_count, 2);
+
+        // Reaching 300s locked also resets long cycle count
+        for _ in (LOCK_SHORT_RESET_SEC + 1)..=LOCK_LONG_RESET_SEC {
+            fsm.reduce(StateEvent::Tick {
+                today: "2026-12-11".into(),
+                idle_sec: 0,
+                fullscreen_now: false,
+                screen_locked: true,
+            });
+        }
+        assert_eq!(fsm.short_cycle_count, 0);
+    }
+
+    #[test]
+    fn fullscreen_stays_dnd_past_5m_idle_until_15m_fallback_or_lock() {
+        let mut fsm = test_fsm();
+        fsm.next_break_sec = 500;
+        fsm.next_blink_sec = 60;
+        fsm.short_cycle_count = 1;
+
+        // Fullscreen + 300s idle (movie/meeting): stays FullscreenDnd, timers preserved
+        fsm.reduce(StateEvent::Tick {
+            today: "2026-12-11".into(),
+            idle_sec: IDLE_NATURAL_RESET_SEC,
+            fullscreen_now: true,
+            screen_locked: false,
+        });
+        assert_eq!(fsm.snapshot().status, GlobalStatus::FullscreenDnd);
+        assert_eq!(fsm.next_break_sec, 500);
+        assert_eq!(fsm.next_blink_sec, 60);
+        assert_eq!(fsm.short_cycle_count, 1);
+
+        // Locking screen while fullscreen switches immediately to IdlePaused
+        let fx_lock = fsm.reduce(StateEvent::Tick {
+            today: "2026-12-11".into(),
+            idle_sec: 301,
+            fullscreen_now: true,
+            screen_locked: true,
+        });
+        assert_eq!(fsm.snapshot().status, GlobalStatus::IdlePaused);
+        assert_eq!(
+            fx_lock.transition.as_ref().map(|t| t.reason.as_str()),
+            Some("screen_locked")
+        );
+
+        // Back to unlocked fullscreen, then hit 15m untouched fallback -> resets cycle
+        fsm.reduce(StateEvent::Tick {
+            today: "2026-12-11".into(),
+            idle_sec: 0,
+            fullscreen_now: true,
+            screen_locked: false,
+        });
+        assert_eq!(fsm.snapshot().status, GlobalStatus::FullscreenDnd);
+
+        let fx_fallback = fsm.reduce(StateEvent::Tick {
+            today: "2026-12-11".into(),
+            idle_sec: FULLSCREEN_IDLE_FALLBACK_SEC,
+            fullscreen_now: true,
+            screen_locked: false,
+        });
+        assert_eq!(fsm.snapshot().status, GlobalStatus::IdlePaused);
+        assert_eq!(
+            fx_fallback.transition.as_ref().map(|t| t.reason.as_str()),
+            Some("fullscreen_idle_fallback")
+        );
+        assert_eq!(fsm.next_break_sec, fsm.config.short_break_interval_min * 60);
+        assert_eq!(fsm.next_blink_sec, fsm.config.blink_interval_sec);
+        assert_eq!(fsm.short_cycle_count, 0);
+        assert_eq!(fsm.stats.active_focus_sec, 0);
     }
 
     #[test]
@@ -964,6 +1221,7 @@ mod tests {
                     today: "2026-12-11".into(),
                     idle_sec: 0,
                     fullscreen_now: false,
+                    screen_locked: false,
                 });
             }
             assert_eq!(fsm.short_cycle_count, expected_cycle);
@@ -986,6 +1244,7 @@ mod tests {
                 today: "2026-12-11".into(),
                 idle_sec: 0,
                 fullscreen_now: false,
+                screen_locked: false,
             });
         }
         assert_eq!(fsm.short_cycle_count, 0);
@@ -1022,5 +1281,27 @@ mod tests {
         assert_eq!(fsm.next_break_sec, fsm.config.short_break_interval_min * 60);
         assert_eq!(fsm.next_blink_sec, fsm.config.blink_interval_sec);
         assert!(fx.transition.is_some());
+    }
+
+    #[test]
+    fn fast_forward_sets_timers_without_mutating_stats_or_cycle() {
+        let mut fsm = test_fsm();
+        fsm.short_cycle_count = 2;
+        fsm.stats.short_completed = 3;
+        fsm.reduce(StateEvent::TogglePause);
+
+        let fx = fsm.reduce(StateEvent::FastForward {
+            break_sec: Some(20),
+            blink_sec: Some(5),
+        });
+        assert_eq!(fsm.state, MachineState::Active);
+        assert_eq!(fsm.next_break_sec, 20);
+        assert_eq!(fsm.next_blink_sec, 5);
+        assert_eq!(fsm.short_cycle_count, 2);
+        assert_eq!(fsm.stats.short_completed, 3);
+        assert_eq!(
+            fx.transition.as_ref().map(|t| t.reason.as_str()),
+            Some("debug_fast_forward")
+        );
     }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Code2, ExternalLink, MessageSquare, RefreshCw } from "lucide-react";
 
@@ -40,9 +40,19 @@ function isNewerVersion(remoteTag: string, currentVer: string): boolean {
   return false;
 }
 
-export function AboutView({ t }: { t: Messages }) {
-  const [version, setVersion] = useState("0.1.1");
+export function AboutView({
+  t,
+  debugEnabled,
+  onUnlockDebug,
+}: {
+  t: Messages;
+  debugEnabled: boolean;
+  onUnlockDebug: () => void;
+}) {
+  const [version, setVersion] = useState("0.1.2");
   const [updateState, setUpdateState] = useState<UpdateState>({ kind: "idle" });
+  const tapCountRef = useRef(0);
+  const lastTapMsRef = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -55,6 +65,22 @@ export function AboutView({ t }: { t: Messages }) {
       active = false;
     };
   }, []);
+
+  const handleVersionTap = () => {
+    if (debugEnabled) return;
+    const now = Date.now();
+    if (now - lastTapMsRef.current > 1500) {
+      tapCountRef.current = 0;
+    }
+    lastTapMsRef.current = now;
+    const next = tapCountRef.current + 1;
+    tapCountRef.current = next;
+
+    if (next >= 5) {
+      tapCountRef.current = 0;
+      onUnlockDebug();
+    }
+  };
 
   const openUrl = (url: string) => {
     void invoke("open_external_url", { url }).catch(() => {});
@@ -129,7 +155,11 @@ export function AboutView({ t }: { t: Messages }) {
             <h1 className="text-[16.5px] font-semibold tracking-tight text-[var(--text-primary)]">
               轻息 · LullRest
             </h1>
-            <span className="lull-card rounded-full px-2 py-[1.5px] font-mono text-[10.5px] font-medium text-[var(--text-secondary)]">
+            <span
+              data-no-drag
+              onClick={handleVersionTap}
+              className="lull-card select-none rounded-full px-2 py-[1.5px] font-mono text-[10.5px] font-medium text-[var(--text-secondary)]"
+            >
               v{version}
             </span>
             <span className="lull-card rounded-full px-2 py-[1.5px] font-mono text-[10px] text-[var(--text-tertiary)]">

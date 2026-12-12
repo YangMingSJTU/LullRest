@@ -112,6 +112,7 @@ export interface Messages {
   aboutGithub: string;
   aboutFeedback: string;
   aboutLicenseFooter: string;
+  navDebug: string;
 }
 
 const zh: Messages = {
@@ -210,6 +211,7 @@ const zh: Messages = {
   aboutGithub: "GitHub 项目主页",
   aboutFeedback: "问题反馈与建议",
   aboutLicenseFooter: "© YangMingSJTU · 基于 MIT 协议开源",
+  navDebug: "调试",
 };
 
 const en: Messages = {
@@ -308,6 +310,7 @@ const en: Messages = {
   aboutGithub: "GitHub Repository",
   aboutFeedback: "Feedback & Issues",
   aboutLicenseFooter: "© YangMingSJTU · Open Source under MIT",
+  navDebug: "Debug",
 };
 
 export function getMessages(lang: ResolvedLang): Messages {

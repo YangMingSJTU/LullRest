@@ -14,8 +14,11 @@ pub const SCIENTIFIC_PREVIEW_DURATION_SEC: u32 = 15;
 pub const SCIENTIFIC_SNOOZE_DURATION_MIN: u32 = 5;
 pub const SCIENTIFIC_GUARD_SECONDS: u32 = 2;
 
-pub const IDLE_SHORT_RESET_SEC: u32 = 60; // 1 min idle -> pause & reset 20m eye timer
-pub const IDLE_LONG_RESET_SEC: u32 = 300; // 5 min idle -> also reset 60m sedentary cycle
+pub const LOCK_SHORT_RESET_SEC: u32 = 60; // 1 min screen lock / screensaver -> reset 20m eye timer
+pub const LOCK_LONG_RESET_SEC: u32 = 300; // 5 min screen lock / screensaver -> also reset 60m cycle
+pub const IDLE_FREEZE_SEC: u32 = 180; // 3 min soft desktop idle -> freeze & backdate focus time without reset
+pub const IDLE_NATURAL_RESET_SEC: u32 = 300; // 5 min soft desktop idle -> natural break reset
+pub const FULLSCREEN_IDLE_FALLBACK_SEC: u32 = 900; // 15 min untouched in fullscreen -> fallback away reset
 pub const FULLSCREEN_EXIT_BUFFER_SEC: u32 = 30; // 30s grace buffer after leaving fullscreen
 pub const WAKE_SHORT_RESET_SEC: u32 = 60; // 1 min system sleep -> reset 20m eye timer
 pub const WAKE_LONG_RESET_SEC: u32 = 300; // 5 min system sleep -> also reset 60m cycle

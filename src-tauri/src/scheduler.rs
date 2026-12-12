@@ -2,6 +2,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::debug::DebugHub;
 use crate::fsm::{FsmCore, StateEvent, TransitionEffects};
 use crate::overlay;
 use crate::shortcuts;
@@ -86,6 +87,9 @@ impl AppScheduler {
                 "[LullRest][FSM] {:?} -> {:?} ({})",
                 tr.from, tr.to, tr.reason
             );
+            if let Some(dbg) = app.try_state::<DebugHub>() {
+                dbg.record_transition(app, &tr);
+            }
             if let Some(win) = app.get_webview_window("main") {
                 if win.is_visible().unwrap_or(false) {
                     let _ = win.emit(EVENT_STATE_TRANSITION, &tr);
@@ -169,6 +173,21 @@ impl AppScheduler {
                 // Probe OS sensors outside the FSM mutex lock
                 let idle_sec = system::idle_seconds();
                 let fullscreen_now = system::is_fullscreen_or_dnd_active();
+                let screen_locked = system::is_screen_locked();
+
+                if let Some(dbg) = app.try_state::<DebugHub>() {
+                    if dbg.is_enabled() {
+                        let (fg_class, fg_title) = system::foreground_window_info();
+                        dbg.record_sensors(
+                            &app,
+                            idle_sec,
+                            fullscreen_now,
+                            screen_locked,
+                            fg_class,
+                            fg_title,
+                        );
+                    }
+                }
 
                 scheduler.dispatch(
                     &app,
@@ -176,6 +195,7 @@ impl AppScheduler {
                         today,
                         idle_sec,
                         fullscreen_now,
+                        screen_locked,
                     },
                 );
             }
@@ -212,6 +232,16 @@ impl AppScheduler {
 
     pub fn reset_timer(&self, app: &AppHandle) {
         self.dispatch(app, StateEvent::ResetTimer);
+    }
+
+    pub fn fast_forward(&self, app: &AppHandle, break_sec: Option<u32>, blink_sec: Option<u32>) {
+        self.dispatch(
+            app,
+            StateEvent::FastForward {
+                break_sec,
+                blink_sec,
+            },
+        );
     }
 
     pub fn update_config(&self, app: &AppHandle, new_config: AppConfig) {
