@@ -232,6 +232,20 @@ pub fn setup_tray(app: &AppHandle, initial_snap: &AppSnapshot) -> tauri::Result<
         .show_menu_on_left_click(false)
         .show_menu_on_right_click(false)
         .on_tray_icon_event(|tray, event| match event {
+            #[cfg(target_os = "macos")]
+            TrayIconEvent::Click {
+                button: MouseButton::Left | MouseButton::Right,
+                button_state: MouseButtonState::Up,
+                position,
+                rect,
+                ..
+            } => {
+                let app_handle = tray.app_handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    overlay::toggle_tray_menu_at(&app_handle, position, rect);
+                });
+            }
+            #[cfg(not(target_os = "macos"))]
             TrayIconEvent::Click {
                 button: MouseButton::Left,
                 button_state: MouseButtonState::Up,
@@ -242,15 +256,17 @@ pub fn setup_tray(app: &AppHandle, initial_snap: &AppSnapshot) -> tauri::Result<
                     overlay::open_main_page(&app_handle, "home");
                 });
             }
+            #[cfg(not(target_os = "macos"))]
             TrayIconEvent::Click {
                 button: MouseButton::Right,
                 button_state: MouseButtonState::Up,
                 position,
+                rect,
                 ..
             } => {
                 let app_handle = tray.app_handle().clone();
                 tauri::async_runtime::spawn(async move {
-                    overlay::toggle_tray_menu_at(&app_handle, position.x, position.y);
+                    overlay::toggle_tray_menu_at(&app_handle, position, rect);
                 });
             }
             _ => {}

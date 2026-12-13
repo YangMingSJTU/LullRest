@@ -26,16 +26,21 @@ export function TrayMenuApp() {
     [snapshot?.config.language],
   );
   const t = useMemo(() => getMessages(lang), [lang]);
+  const isMac = useMemo(() => navigator.userAgent.toLowerCase().includes("mac"), []);
 
   if (!snapshot) {
-    return <div className="h-full w-full bg-[var(--tray-bg)]" />;
+    return <div className={`h-full w-full bg-[var(--tray-bg)] ${isMac ? "rounded-[12px]" : ""}`} />;
   }
 
   const presented = presentAppState(snapshot, t);
   const { paused } = snapshot;
 
   return (
-    <div className="flex h-full w-full flex-col justify-between border border-[var(--card-border)] bg-[var(--tray-bg)] p-2 text-[var(--text-primary)]">
+    <div
+      className={`flex h-full w-full flex-col justify-between overflow-hidden border border-[var(--card-border)] bg-[var(--tray-bg)] p-2 text-[var(--text-primary)] ${
+        isMac ? "rounded-[12px]" : ""
+      }`}
+    >
       {/* 1. Interactive Status Card with Micro Progress Ring */}
       <button
         type="button"

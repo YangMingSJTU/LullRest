@@ -114,11 +114,25 @@ export function App() {
   }
 
   const presented = presentAppState(snapshot, t);
+  const statusPill = (
+    <span className="lull-card inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-[2px] text-[10.5px] font-medium text-[var(--text-secondary)]">
+      <span
+        className="h-1.5 w-1.5 rounded-full"
+        style={{
+          background: presented.statusDotColor,
+          boxShadow: `0 0 7px ${presented.statusDotColor}`,
+        }}
+      />
+      {presented.statusLabel}
+    </span>
+  );
 
   return (
     <div
       onMouseDown={handleBackgroundMouseDown}
-      className="relative flex h-full flex-col overflow-hidden border border-[var(--card-border)] bg-[var(--win-bg)] text-[var(--text-primary)]"
+      className={`relative flex h-full flex-col overflow-hidden bg-[var(--win-bg)] text-[var(--text-primary)] ${
+        isMac ? "" : "border border-[var(--card-border)]"
+      }`}
     >
       {/* Subtle Ambient Breathing Aura */}
       {(page === "home" || page === "about") && (
@@ -135,8 +149,12 @@ export function App() {
       )}
 
       {/* Mathematically Centered Frameless Top Bar */}
-      <header className="relative z-10 grid h-[52px] shrink-0 grid-cols-[1fr_auto_1fr] items-center px-5 pt-0.5">
-        {/* Left: Breathing Emblem + Name + Authoritative Status Pill */}
+      <header
+        className={`relative z-10 grid h-[52px] shrink-0 grid-cols-[1fr_auto_1fr] items-center pt-0.5 ${
+          isMac ? "pl-[82px] pr-5" : "px-5"
+        }`}
+      >
+        {/* Left: Breathing Emblem + Name (+ Authoritative Status Pill on Windows) */}
         <div className="flex items-center gap-2">
           <div className="lull-card flex h-[26px] w-[26px] items-center justify-center rounded-[8px]">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
@@ -160,16 +178,7 @@ export function App() {
           <span className="shrink-0 whitespace-nowrap text-[13px] font-semibold tracking-tight">
             {t.appName}
           </span>
-          <span className="lull-card inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-[2px] text-[10.5px] font-medium text-[var(--text-secondary)]">
-            <span
-              className="h-1.5 w-1.5 rounded-full"
-              style={{
-                background: presented.statusDotColor,
-                boxShadow: `0 0 7px ${presented.statusDotColor}`,
-              }}
-            />
-            {presented.statusLabel}
-          </span>
+          {!isMac && statusPill}
         </div>
 
         {/* Center: Clean 3-Tab Floating Capsule */}
@@ -194,8 +203,9 @@ export function App() {
           )}
         </nav>
 
-        {/* Right: Quick Theme + Window Controls */}
+        {/* Right: Quick Theme + Window Controls (or Status Pill on macOS) */}
         <div className="flex items-center justify-end gap-0.5">
+          {isMac && <div className="mr-1.5 flex items-center">{statusPill}</div>}
           <button
             type="button"
             onClick={() => patchConfig({ theme: isDark ? "light" : "dark" })}
@@ -208,20 +218,24 @@ export function App() {
               <Moon size={13.5} strokeWidth={1.85} />
             )}
           </button>
-          <button
-            type="button"
-            onClick={() => void getCurrentWebviewWindow().minimize()}
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-secondary)] transition hover:bg-[var(--btn-ghost-hover)] hover:text-[var(--text-primary)]"
-          >
-            <Minus size={13.5} strokeWidth={1.85} />
-          </button>
-          <button
-            type="button"
-            onClick={() => void getCurrentWebviewWindow().close()}
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-secondary)] transition hover:bg-[#F54A45] hover:text-white"
-          >
-            <X size={13.5} strokeWidth={1.85} />
-          </button>
+          {!isMac && (
+            <>
+              <button
+                type="button"
+                onClick={() => void getCurrentWebviewWindow().minimize()}
+                className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-secondary)] transition hover:bg-[var(--btn-ghost-hover)] hover:text-[var(--text-primary)]"
+              >
+                <Minus size={13.5} strokeWidth={1.85} />
+              </button>
+              <button
+                type="button"
+                onClick={() => void getCurrentWebviewWindow().close()}
+                className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-secondary)] transition hover:bg-[#F54A45] hover:text-white"
+              >
+                <X size={13.5} strokeWidth={1.85} />
+              </button>
+            </>
+          )}
         </div>
       </header>
 

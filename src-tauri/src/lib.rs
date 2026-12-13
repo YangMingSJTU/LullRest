@@ -250,8 +250,8 @@ pub fn run() {
                 }
             }
             WindowEvent::Focused(false) => {
-                if window.label() == "tray-menu" && overlay::should_hide_tray_menu_on_blur() {
-                    let _ = window.hide();
+                if window.label() == "tray-menu" {
+                    overlay::handle_tray_menu_blur(window);
                 }
             }
             _ => {}
@@ -298,17 +298,8 @@ pub fn run() {
                 let handle = app_handle.clone();
                 tauri::async_runtime::spawn(async move {
                     let launched_via_autostart = std::env::args().any(|arg| arg == "--autostart");
-                    if launched_via_autostart {
-                        // Destroy main window on boot autostart to minimize background memory usage
-                        if let Some(win) = handle.get_webview_window("main") {
-                            let _ = win.destroy();
-                        }
-                    } else {
-                        overlay::style_main_window(&handle);
-                        if let Some(win) = handle.get_webview_window("main") {
-                            let _ = win.show();
-                            let _ = win.set_focus();
-                        }
+                    if !launched_via_autostart {
+                        overlay::open_main_page(&handle, "home");
                     }
 
                     let scheduler = handle.state::<AppScheduler>().inner().clone();
@@ -337,6 +328,15 @@ pub fn run() {
         RunEvent::ExitRequested { api, .. } => {
             if !tray::ALLOW_EXIT.load(Ordering::SeqCst) {
                 api.prevent_exit();
+            }
+        }
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen {
+            has_visible_windows,
+            ..
+        } => {
+            if !has_visible_windows {
+                overlay::open_main_page(app_handle, "home");
             }
         }
         _ => {}

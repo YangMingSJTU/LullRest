@@ -1,9 +1,11 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
+#[cfg(target_os = "macos")]
+use tauri::{LogicalPosition, TitleBarStyle};
 use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder,
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Rect, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, Window,
 };
 
 use crate::debug::{DebugHub, EVENT_DEBUG_CHANGED};
@@ -18,6 +20,7 @@ const TRAY_MENU_LOGICAL_WIDTH: f64 = 248.0;
 const TRAY_MENU_LOGICAL_HEIGHT: f64 = 232.0;
 
 static LAST_TRAY_MENU_OPEN_MS: AtomicU64 = AtomicU64::new(0);
+static LAST_TRAY_MENU_BLUR_HIDE_MS: AtomicU64 = AtomicU64::new(0);
 static PENDING_MAIN_PAGE: Mutex<Option<String>> = Mutex::new(None);
 
 fn now_millis() -> u64 {
@@ -168,9 +171,99 @@ mod platform {
             let _ = window.set_focus();
         }
     }
+
+    pub fn show_main_window(window: &WebviewWindow) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "macos")]
+mod platform {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{
+        NSApplication, NSColor, NSPopUpMenuWindowLevel, NSWindow, NSWindowCollectionBehavior,
+    };
+    use tauri::WebviewWindow;
+
+    fn with_ns_window<F>(window: &WebviewWindow, f: F)
+    where
+        F: FnOnce(&NSWindow) + Send + 'static,
+    {
+        let win = window.clone();
+        let _ = window.run_on_main_thread(move || {
+            if let Ok(ptr) = win.ns_window() {
+                if !ptr.is_null() {
+                    let ns_window: &NSWindow = unsafe { &*(ptr as *const NSWindow) };
+                    f(ns_window);
+                }
+            }
+        });
+    }
+
+    pub fn apply_main_window_frame(_window: &WebviewWindow) {}
+
+    pub fn apply_popover_window_frame(window: &WebviewWindow) {
+        with_ns_window(window, |ns_window| {
+            ns_window.setOpaque(false);
+            ns_window.setBackgroundColor(Some(&NSColor::clearColor()));
+            ns_window.setHasShadow(true);
+            ns_window.setLevel(NSPopUpMenuWindowLevel);
+            ns_window.setCollectionBehavior(
+                NSWindowCollectionBehavior::CanJoinAllSpaces
+                    | NSWindowCollectionBehavior::Stationary
+                    | NSWindowCollectionBehavior::IgnoresCycle
+                    | NSWindowCollectionBehavior::FullScreenAuxiliary,
+            );
+            ns_window.invalidateShadow();
+        });
+    }
+
+    pub fn apply_transparent_window_frame(_window: &WebviewWindow) {}
+
+    pub fn set_no_activate(_window: &WebviewWindow, _enable: bool) {}
+
+    pub fn show_no_activate(window: &WebviewWindow) {
+        let _ = window.show();
+    }
+
+    pub fn show_interactive_topmost(window: &WebviewWindow, focus: bool) {
+        let _ = window.show();
+        with_ns_window(window, move |ns_window| {
+            if focus {
+                if let Some(mtm) = MainThreadMarker::new() {
+                    let app = NSApplication::sharedApplication(mtm);
+                    #[allow(deprecated)]
+                    app.activateIgnoringOtherApps(true);
+                }
+                ns_window.makeKeyAndOrderFront(None);
+            } else {
+                ns_window.orderFrontRegardless();
+            }
+            ns_window.invalidateShadow();
+        });
+        if focus {
+            let _ = window.set_focus();
+        }
+    }
+
+    pub fn show_main_window(window: &WebviewWindow) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        with_ns_window(window, |ns_window| {
+            if let Some(mtm) = MainThreadMarker::new() {
+                let app = NSApplication::sharedApplication(mtm);
+                #[allow(deprecated)]
+                app.activateIgnoringOtherApps(true);
+            }
+            ns_window.makeKeyAndOrderFront(None);
+        });
+        let _ = window.set_focus();
+    }
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 mod platform {
     use tauri::WebviewWindow;
 
@@ -191,6 +284,12 @@ mod platform {
         if focus {
             let _ = window.set_focus();
         }
+    }
+
+    pub fn show_main_window(window: &WebviewWindow) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
     }
 }
 
@@ -326,18 +425,21 @@ pub fn ensure_tray_menu_window(app: &AppHandle) -> Option<WebviewWindow> {
         return Some(existing);
     }
 
-    match WebviewWindowBuilder::new(app, "tray-menu", WebviewUrl::App("tray-menu.html".into()))
+    let builder = WebviewWindowBuilder::new(app, "tray-menu", WebviewUrl::App("tray-menu.html".into()))
         .title("LullRest Tray Menu")
         .inner_size(TRAY_MENU_LOGICAL_WIDTH, TRAY_MENU_LOGICAL_HEIGHT)
         .decorations(false)
-        .shadow(false)
+        .shadow(true)
         .always_on_top(true)
         .skip_taskbar(true)
         .resizable(false)
         .visible(false)
-        .focused(false)
-        .build()
-    {
+        .focused(false);
+
+    #[cfg(target_os = "macos")]
+    let builder = builder.transparent(true);
+
+    match builder.build() {
         Ok(win) => {
             platform::apply_popover_window_frame(&win);
             Some(win)
@@ -355,18 +457,30 @@ pub fn hide_tray_menu(app: &AppHandle) {
     }
 }
 
-pub fn should_hide_tray_menu_on_blur() -> bool {
+pub fn handle_tray_menu_blur(window: &Window) {
     let opened = LAST_TRAY_MENU_OPEN_MS.load(Ordering::SeqCst);
-    now_millis().saturating_sub(opened) > 220
+    if now_millis().saturating_sub(opened) > 220 {
+        LAST_TRAY_MENU_BLUR_HIDE_MS.store(now_millis(), Ordering::SeqCst);
+        let _ = window.hide();
+    }
 }
 
-pub fn toggle_tray_menu_at(app: &AppHandle, click_x: f64, click_y: f64) {
+pub fn toggle_tray_menu_at(
+    app: &AppHandle,
+    click_pos: PhysicalPosition<f64>,
+    icon_rect: Rect,
+) {
     let Some(win) = ensure_tray_menu_window(app) else {
         return;
     };
 
     if win.is_visible().unwrap_or(false) {
         let _ = win.hide();
+        return;
+    }
+
+    let blur_hidden_at = LAST_TRAY_MENU_BLUR_HIDE_MS.load(Ordering::SeqCst);
+    if now_millis().saturating_sub(blur_hidden_at) < 250 {
         return;
     }
 
@@ -377,10 +491,10 @@ pub fn toggle_tray_menu_at(app: &AppHandle, click_x: f64, click_y: f64) {
         .find(|m| {
             let p = m.position();
             let s = m.size();
-            click_x >= p.x as f64
-                && click_x <= (p.x + s.width as i32) as f64
-                && click_y >= p.y as f64
-                && click_y <= (p.y + s.height as i32) as f64
+            click_pos.x >= p.x as f64
+                && click_pos.x <= (p.x + s.width as i32) as f64
+                && click_pos.y >= p.y as f64
+                && click_pos.y <= (p.y + s.height as i32) as f64
         })
         .or_else(|| monitors.first());
 
@@ -397,26 +511,48 @@ pub fn toggle_tray_menu_at(app: &AppHandle, click_x: f64, click_y: f64) {
 
     let w_phys = (TRAY_MENU_LOGICAL_WIDTH * scale).round() as i32;
     let h_phys = (TRAY_MENU_LOGICAL_HEIGHT * scale).round() as i32;
-    let gap = (12.0 * scale).round() as i32;
     let edge_pad = (10.0 * scale).round() as i32;
 
-    let mut x = (click_x.round() as i32) - (w_phys / 2);
-    let in_upper_half = click_y < (mon_y + mon_h / 2) as f64;
-    let mut y = if in_upper_half {
-        (click_y.round() as i32) + gap
+    let _ = win.set_size(PhysicalSize::new(w_phys as u32, h_phys as u32));
+    let (actual_w, actual_h) = win
+        .outer_size()
+        .map(|s| (s.width as i32, s.height as i32))
+        .unwrap_or((w_phys, h_phys));
+
+    let rect_pos = icon_rect.position.to_physical::<f64>(scale);
+    let rect_size = icon_rect.size.to_physical::<f64>(scale);
+    let has_rect = rect_size.width > 0.5 && rect_size.height > 0.5;
+
+    let anchor_x = if has_rect {
+        rect_pos.x + rect_size.width * 0.5
     } else {
-        (click_y.round() as i32) - h_phys - gap
+        click_pos.x
+    };
+    let mut x = anchor_x.round() as i32 - (actual_w / 2);
+
+    let in_upper_half = click_pos.y < (mon_y + mon_h / 2) as f64;
+    let mut y = if in_upper_half {
+        let gap = (6.0 * scale).round() as i32;
+        let anchor_bottom = if has_rect {
+            rect_pos.y + rect_size.height
+        } else {
+            click_pos.y
+        };
+        anchor_bottom.round() as i32 + gap
+    } else {
+        let gap = (10.0 * scale).round() as i32;
+        let anchor_top = if has_rect { rect_pos.y } else { click_pos.y };
+        anchor_top.round() as i32 - actual_h - gap
     };
 
     let min_x = mon_x + edge_pad;
-    let max_x = (mon_x + mon_w - w_phys - edge_pad).max(min_x);
+    let max_x = (mon_x + mon_w - actual_w - edge_pad).max(min_x);
     let min_y = mon_y + edge_pad;
-    let max_y = (mon_y + mon_h - h_phys - edge_pad).max(min_y);
+    let max_y = (mon_y + mon_h - actual_h - edge_pad).max(min_y);
 
     x = x.clamp(min_x, max_x);
     y = y.clamp(min_y, max_y);
 
-    let _ = win.set_size(PhysicalSize::new(w_phys as u32, h_phys as u32));
     let _ = win.set_position(PhysicalPosition::new(x, y));
 
     hydrate_window_snapshot(app, &win);
@@ -514,12 +650,6 @@ pub fn sync_windows_for_phase(app: &AppHandle, phase: &Phase, show_capsule: bool
     }
 }
 
-pub fn style_main_window(app: &AppHandle) {
-    if let Some(win) = app.get_webview_window("main") {
-        platform::apply_main_window_frame(&win);
-    }
-}
-
 pub fn take_pending_main_page() -> Option<String> {
     lock_or_recover(&PENDING_MAIN_PAGE).take()
 }
@@ -530,32 +660,39 @@ pub fn open_main_page(app: &AppHandle, page: &str) {
     if let Some(win) = app.get_webview_window("main") {
         platform::apply_main_window_frame(&win);
         hydrate_window_snapshot(app, &win);
-        let _ = win.unminimize();
-        let _ = win.show();
-        let _ = win.set_focus();
+        platform::show_main_window(&win);
         let _ = win.emit(EVENT_NAVIGATE, page);
         return;
     }
 
     *lock_or_recover(&PENDING_MAIN_PAGE) = Some(page.to_string());
 
-    match WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+    let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .title("轻息 · LullRest")
         .inner_size(740.0, 540.0)
         .resizable(false)
         .maximizable(false)
-        .decorations(false)
-        .shadow(false)
+        .shadow(true)
         .center()
-        .visible(true)
-        .build()
-    {
+        .visible(false);
+
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .decorations(true)
+        .title_bar_style(TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(LogicalPosition::new(16.0, 20.0));
+
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.decorations(false);
+
+    match builder.build() {
         Ok(win) => {
             platform::apply_main_window_frame(&win);
-            let _ = win.set_focus();
+            platform::show_main_window(&win);
         }
         Err(err) => {
-            eprintln!("[LullRest] Failed to recreate main window: {}", err);
+            eprintln!("[LullRest] Failed to create main window: {}", err);
         }
     }
 }

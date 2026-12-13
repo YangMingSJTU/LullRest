@@ -23,3 +23,9 @@
     outline: none;
   }
 }
+
+html.platform-macos,
+html.platform-macos body,
+html.platform-macos #root {
+  background: transparent;
+}
