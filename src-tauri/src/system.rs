@@ -599,10 +599,57 @@ pub fn open_directory(path: &std::path::Path) -> Result<(), String> {
     imp::open_directory(path)
 }
 
-pub fn open_external_url(url: &str) -> Result<(), String> {
+fn is_allowed_external_url(url: &str) -> bool {
     const ALLOWED_REPO: &str = "https://github.com/YangMingSJTU/LullRest";
-    if url != ALLOWED_REPO && !url.starts_with("https://github.com/YangMingSJTU/LullRest/") {
+    const ALLOWED_SCIENTIFIC_URLS: &[&str] = &[
+        "https://pubmed.ncbi.nlm.nih.gov/8426634/",
+        "https://pubmed.ncbi.nlm.nih.gov/35963776/",
+        "https://pubmed.ncbi.nlm.nih.gov/36728338/",
+    ];
+
+    url == ALLOWED_REPO
+        || url.starts_with("https://github.com/YangMingSJTU/LullRest/")
+        || ALLOWED_SCIENTIFIC_URLS.contains(&url)
+}
+
+pub fn open_external_url(url: &str) -> Result<(), String> {
+    if !is_allowed_external_url(url) {
         return Err("URL not allowed".to_string());
     }
     imp::open_url(url)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_allowed_external_url;
+
+    #[test]
+    fn allows_repo_and_scientific_pubmed_urls() {
+        assert!(is_allowed_external_url(
+            "https://github.com/YangMingSJTU/LullRest"
+        ));
+        assert!(is_allowed_external_url(
+            "https://github.com/YangMingSJTU/LullRest/releases/latest"
+        ));
+        assert!(is_allowed_external_url(
+            "https://pubmed.ncbi.nlm.nih.gov/8426634/"
+        ));
+        assert!(is_allowed_external_url(
+            "https://pubmed.ncbi.nlm.nih.gov/35963776/"
+        ));
+        assert!(is_allowed_external_url(
+            "https://pubmed.ncbi.nlm.nih.gov/36728338/"
+        ));
+    }
+
+    #[test]
+    fn rejects_unlisted_external_urls() {
+        assert!(!is_allowed_external_url("https://example.com/"));
+        assert!(!is_allowed_external_url(
+            "https://github.com/YangMingSJTU/LullRest.evil.com"
+        ));
+        assert!(!is_allowed_external_url(
+            "https://pubmed.ncbi.nlm.nih.gov/99999999/"
+        ));
+    }
 }

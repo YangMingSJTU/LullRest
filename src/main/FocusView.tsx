@@ -1,19 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
-import { Pause, Play, RotateCcw } from "lucide-react";
+import { Clock, Eye, Pause, PersonStanding, Play, RotateCcw, Sparkles } from "lucide-react";
 
 import { Messages } from "../shared/i18n";
 import { PresentedState } from "../shared/statePresenter";
 import { TickDial } from "../shared/TickDial";
 import { AppSnapshot, formatMmSs } from "../shared/types";
-import { StatCell } from "./components";
-
-function formatFocusDuration(sec: number): string {
-  const totalMin = Math.floor(sec / 60);
-  const h = Math.floor(totalMin / 60);
-  const m = totalMin % 60;
-  if (h > 0) return `${h}h ${m}m`;
-  return `${m}m`;
-}
 
 export function FocusView({
   snapshot,
@@ -27,6 +18,41 @@ export function FocusView({
   const { config, stats } = snapshot;
   const totalCycles = Math.max(1, config.longBreakEveryNShort);
   const currentCycleIndex = Math.min(totalCycles - 1, snapshot.shortCycleCount);
+
+  const focusTotalMin = Math.floor(stats.activeFocusSec / 60);
+  const focusHours = Math.floor(focusTotalMin / 60);
+  const focusMins = focusTotalMin % 60;
+
+  const restedSec =
+    stats.shortCompleted * config.shortBreakDurationSec +
+    stats.longCompleted * config.longBreakDurationSec;
+  const restBadge =
+    restedSec <= 0
+      ? t.statTodayBadge
+      : restedSec < 60
+        ? t.statRestedSec(restedSec)
+        : t.statRestedMin(Math.round(restedSec / 60));
+
+  const secondaryStats = [
+    {
+      key: "short",
+      label: t.statShortDone,
+      value: stats.shortCompleted,
+      icon: <Eye size={12.5} strokeWidth={1.9} style={{ color: "var(--accent-active)" }} />,
+    },
+    {
+      key: "long",
+      label: t.statLongDone,
+      value: stats.longCompleted,
+      icon: <PersonStanding size={13} strokeWidth={1.9} style={{ color: "var(--accent-long)" }} />,
+    },
+    {
+      key: "blink",
+      label: t.statBlinks,
+      value: stats.blinkCount,
+      icon: <Sparkles size={12.5} strokeWidth={1.9} style={{ color: "var(--blink-ring-active)" }} />,
+    },
+  ];
 
   const rhythmSegments = Array.from({ length: totalCycles }).map((_, idx) => ({
     label: `${(idx + 1) * config.shortBreakIntervalMin}m`,
@@ -188,12 +214,60 @@ export function FocusView({
         </div>
       </div>
 
-      {/* Bottom: Full-Width Airy Today Stats Strip */}
-      <section className="lull-card grid grid-cols-4 divide-x divide-[var(--divider)] rounded-[14px] py-3">
-        <StatCell label={t.statFocusTime} value={formatFocusDuration(stats.activeFocusSec)} />
-        <StatCell label={t.statShortDone} value={String(stats.shortCompleted)} />
-        <StatCell label={t.statLongDone} value={String(stats.longCompleted)} />
-        <StatCell label={t.statBlinks} value={String(stats.blinkCount)} />
+      {/* Bottom: 1 Primary + 3 Secondary Bento Stats */}
+      <section className="grid grid-cols-[1.38fr_1fr_1fr_1fr] gap-2.5">
+        <div className="lull-card flex flex-col justify-between gap-2 rounded-[13px] px-3.5 py-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-secondary)]">
+              <Clock size={12.5} strokeWidth={1.9} />
+              <span>{t.statFocusTime}</span>
+            </span>
+            <span className="shrink-0 rounded-full bg-[var(--btn-ghost-bg)] px-2 py-[1px] font-mono text-[10px] text-[var(--text-tertiary)]">
+              {restBadge}
+            </span>
+          </div>
+          <div className="font-mono text-[19px] font-semibold leading-none tracking-tight tabular-nums text-[var(--text-primary)]">
+            {focusHours > 0 ? (
+              <>
+                <span>{focusHours}</span>
+                <span className="ml-0.5 mr-1.5 text-[11px] font-normal text-[var(--text-tertiary)]">
+                  h
+                </span>
+                <span>{focusMins}</span>
+                <span className="ml-0.5 text-[11px] font-normal text-[var(--text-tertiary)]">
+                  m
+                </span>
+              </>
+            ) : (
+              <>
+                <span>{focusMins}</span>
+                <span className="ml-0.5 text-[11px] font-normal text-[var(--text-tertiary)]">
+                  m
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+
+        {secondaryStats.map((item) => (
+          <div
+            key={item.key}
+            className="lull-card flex flex-col justify-between gap-2 rounded-[13px] px-3.5 py-2.5"
+          >
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-secondary)]">
+              {item.icon}
+              <span>{item.label}</span>
+            </span>
+            <div className="font-mono text-[19px] font-semibold leading-none tracking-tight tabular-nums text-[var(--text-primary)]">
+              <span>{item.value}</span>
+              {t.statUnitCount && (
+                <span className="ml-1 text-[11px] font-normal text-[var(--text-tertiary)]">
+                  {t.statUnitCount}
+                </span>
+              )}
+            </div>
+          </div>
+        ))}
       </section>
     </main>
   );

@@ -51,11 +51,15 @@ export interface Messages {
   btnTestPreview: string;
   btnTestShort: string;
   btnTestLong: string;
-  // Today stats (minimal labels)
+  // Today stats (Bento hierarchy)
   statFocusTime: string;
   statShortDone: string;
   statLongDone: string;
   statBlinks: string;
+  statUnitCount: string;
+  statTodayBadge: string;
+  statRestedSec: (sec: number) => string;
+  statRestedMin: (min: number) => string;
   // Settings groups & controls
   groupDimming: string;
   groupReminder: string;
@@ -100,10 +104,13 @@ export interface Messages {
   aboutSlogan: string;
   aboutRhythmBlinkVal: string;
   aboutRhythmBlinkLabel: string;
+  aboutRhythmBlinkNote: string;
   aboutRhythmShortVal: string;
   aboutRhythmShortLabel: string;
+  aboutRhythmShortNote: string;
   aboutRhythmLongVal: string;
   aboutRhythmLongLabel: string;
+  aboutRhythmLongNote: string;
   aboutCheckUpdate: string;
   aboutChecking: string;
   aboutUpToDate: string;
@@ -155,10 +162,14 @@ const zh: Messages = {
   btnTestPreview: "预告",
   btnTestShort: "短休",
   btnTestLong: "长休",
-  statFocusTime: "用眼",
+  statFocusTime: "今日用眼",
   statShortDone: "护眼",
   statLongDone: "长休",
   statBlinks: "眨眼",
+  statUnitCount: "次",
+  statTodayBadge: "今日",
+  statRestedSec: (sec) => `已休 ${sec}s`,
+  statRestedMin: (min) => `已休 ${min}m`,
   groupDimming: "暗幕深度",
   groupReminder: "护眼与防打扰",
   groupGeneral: "通用",
@@ -199,10 +210,13 @@ const zh: Messages = {
   aboutSlogan: "像呼吸一样自然的科学护眼与久坐提醒",
   aboutRhythmBlinkVal: "3m",
   aboutRhythmBlinkLabel: "眨眼轻暗",
+  aboutRhythmBlinkNote: "缓解盯屏泪膜蒸发",
   aboutRhythmShortVal: "20m · 20s",
   aboutRhythmShortLabel: "20-20-20 护眼",
+  aboutRhythmShortNote: "远眺放松睫状肌",
   aboutRhythmLongVal: "60m · 5m",
   aboutRhythmLongLabel: "久坐舒展",
+  aboutRhythmLongNote: "起身改善代谢疲劳",
   aboutCheckUpdate: "检查更新",
   aboutChecking: "检查中…",
   aboutUpToDate: "已是最新版本",
@@ -254,10 +268,14 @@ const en: Messages = {
   btnTestPreview: "Capsule",
   btnTestShort: "Short",
   btnTestLong: "Long",
-  statFocusTime: "Screen",
+  statFocusTime: "Screen Time",
   statShortDone: "Eye",
   statLongDone: "Stand",
   statBlinks: "Blinks",
+  statUnitCount: "",
+  statTodayBadge: "Today",
+  statRestedSec: (sec) => `Rested ${sec}s`,
+  statRestedMin: (min) => `Rested ${min}m`,
   groupDimming: "Dimming",
   groupReminder: "Care & Focus",
   groupGeneral: "General",
@@ -298,10 +316,13 @@ const en: Messages = {
   aboutSlogan: "Gentle, science-based eye care & movement breaks",
   aboutRhythmBlinkVal: "3m",
   aboutRhythmBlinkLabel: "Blink Cue",
+  aboutRhythmBlinkNote: "Relieves tear evaporation",
   aboutRhythmShortVal: "20m · 20s",
   aboutRhythmShortLabel: "20-20-20 Eye Care",
+  aboutRhythmShortNote: "Relaxes focus muscles",
   aboutRhythmLongVal: "60m · 5m",
   aboutRhythmLongLabel: "Move & Stretch",
+  aboutRhythmLongNote: "Breaks prolonged sitting",
   aboutCheckUpdate: "Check for Updates",
   aboutChecking: "Checking…",
   aboutUpToDate: "Up to date",

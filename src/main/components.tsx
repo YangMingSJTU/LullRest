@@ -32,15 +32,6 @@ export function SectionLabel({ text }: { text: string }) {
   );
 }
 
-export function StatCell({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex flex-col items-center justify-center gap-0.5 px-2">
-      <span className="font-mono text-[15px] font-semibold tabular-nums">{value}</span>
-      <span className="text-[10.5px] tracking-[0.02em] text-[var(--text-tertiary)]">{label}</span>
-    </div>
-  );
-}
-
 export function PreviewTile({
   icon,
   label,
