@@ -7,6 +7,7 @@ mod state;
 mod store;
 mod system;
 mod tray;
+mod updater;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -146,6 +147,12 @@ fn open_external_url(url: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn check_latest_version(app: AppHandle) -> Result<String, String> {
+    let current = app.package_info().version.to_string();
+    updater::fetch_latest_tag(&current).await
+}
+
+#[tauri::command]
 fn get_debug_snapshot(debug: State<'_, DebugHub>) -> DebugSnapshot {
     debug.snapshot()
 }
@@ -275,6 +282,7 @@ pub fn run() {
             set_autostart_enabled,
             get_app_version,
             open_external_url,
+            check_latest_version,
             get_debug_snapshot,
             set_debug_mode,
             debug_clear_logs,

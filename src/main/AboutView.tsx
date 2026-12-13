@@ -8,7 +8,6 @@ import { SettingsCard } from "./components";
 const REPO_URL = "https://github.com/YangMingSJTU/LullRest";
 const RELEASES_LATEST_URL = "https://github.com/YangMingSJTU/LullRest/releases/latest";
 const ISSUES_URL = "https://github.com/YangMingSJTU/LullRest/issues";
-const GITHUB_LATEST_API = "https://api.github.com/repos/YangMingSJTU/LullRest/releases/latest";
 
 type UpdateState =
   | { kind: "idle" }
@@ -49,20 +48,21 @@ export function AboutView({
   debugEnabled: boolean;
   onUnlockDebug: () => void;
 }) {
-  const [version, setVersion] = useState("0.1.3");
+  const [version, setVersion] = useState("0.1.4");
   const [updateState, setUpdateState] = useState<UpdateState>({ kind: "idle" });
   const tapCountRef = useRef(0);
   const lastTapMsRef = useRef(0);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
-    let active = true;
+    mountedRef.current = true;
     invoke<string>("get_app_version")
       .then((ver) => {
-        if (active && ver) setVersion(ver);
+        if (mountedRef.current && ver) setVersion(ver);
       })
       .catch(() => {});
     return () => {
-      active = false;
+      mountedRef.current = false;
     };
   }, []);
 
@@ -94,29 +94,22 @@ export function AboutView({
     if (updateState.kind === "checking") return;
 
     setUpdateState({ kind: "checking" });
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 8000);
-
-    void fetch(GITHUB_LATEST_API, {
-      headers: { Accept: "application/vnd.github+json" },
-      signal: controller.signal,
-    })
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = (await res.json()) as { tag_name?: string };
-        const tag = data.tag_name?.trim();
-        if (!tag) throw new Error("Missing tag_name");
+    void invoke<string>("check_latest_version")
+      .then((rawTag) => {
+        if (!mountedRef.current) return;
+        const tag = rawTag.trim();
+        if (!tag) throw new Error("Empty tag");
         if (isNewerVersion(tag, version)) {
           setUpdateState({ kind: "available", version: tag.startsWith("v") ? tag : `v${tag}` });
         } else {
           setUpdateState({ kind: "upToDate" });
         }
       })
-      .catch(() => {
-        setUpdateState({ kind: "error" });
-      })
-      .finally(() => {
-        window.clearTimeout(timer);
+      .catch((err) => {
+        console.warn("[LullRest] Update check failed:", err);
+        if (mountedRef.current) {
+          setUpdateState({ kind: "error" });
+        }
       });
   };
 
