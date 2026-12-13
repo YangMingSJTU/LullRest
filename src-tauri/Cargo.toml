@@ -1,6 +1,6 @@
 [package]
 name = "lullrest"
-version = "0.1.4"
+version = "0.1.5"
 description = "轻息 · LullRest — Lightweight, non-intrusive eye-care & sedentary break reminder"
 authors = ["YangMingSJTU"]
 license = "MIT"
