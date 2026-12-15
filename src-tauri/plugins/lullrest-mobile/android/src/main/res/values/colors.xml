@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="lullrest_notif_title">#171A21</color>
+    <color name="lullrest_notif_sub">#5C6372</color>
+    <color name="lullrest_notif_hint">#8D94A3</color>
+</resources>

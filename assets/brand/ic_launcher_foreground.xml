@@ -1,0 +1,23 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle outer optical glow -->
+    <path
+        android:fillColor="#18FFFFFF"
+        android:pathData="M54,28A26,26 0 1,0 54,80A26,26 0 1,0 54,28Z" />
+    <path
+        android:fillColor="#0F1115"
+        android:pathData="M54,32A22,22 0 1,0 54,76A22,22 0 1,0 54,32Z" />
+    <!-- Crisp desktop-matched luminous ring (radius 20 within 66dp safe zone) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,34A20,20 0 1,1 53.99,34Z"
+        android:strokeColor="#F2F4F8"
+        android:strokeWidth="4.2" />
+    <!-- Calm slate center focal dot -->
+    <path
+        android:fillColor="#7C828E"
+        android:pathData="M54,49.5A4.5,4.5 0 1,0 54,58.5A4.5,4.5 0 1,0 54,49.5Z" />
+</vector>

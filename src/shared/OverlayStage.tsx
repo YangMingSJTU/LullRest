@@ -24,7 +24,7 @@ export function OverlayStage({
   const [escHeldLocal, setEscHeldLocal] = useState(false);
   const [escHeldGlobal, setEscHeldGlobal] = useState(false);
   const [compactViewport, setCompactViewport] = useState(() =>
-    typeof window !== "undefined" ? window.innerWidth < 480 : false,
+    typeof window !== "undefined" ? window.innerWidth < 680 : false,
   );
 
   const idleTimerRef = useRef<number | null>(null);
@@ -38,7 +38,7 @@ export function OverlayStage({
   }>({ kind: "short", remainingSec: 20, totalSec: 20, elapsedSec: 0, trial: false });
 
   useEffect(() => {
-    const onResize = () => setCompactViewport(window.innerWidth < 480);
+    const onResize = () => setCompactViewport(window.innerWidth < 680);
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
@@ -294,12 +294,12 @@ export function OverlayStage({
           <div className="lull-ripple" />
           <div className="lull-ripple-2" />
           <TickDial
-            size={compactViewport ? 212 : 248}
+            size={compactViewport ? 236 : 248}
             progress={remainingFrac}
             activeColor={isLong ? "rgba(244, 224, 194, 0.9)" : "rgba(240, 244, 250, 0.9)"}
             trackColor="rgba(255, 255, 255, 0.11)"
-            tickLength={compactViewport ? 9 : 11}
-            dotRadius={compactViewport ? 2.8 : 3.1}
+            tickLength={compactViewport ? 10 : 11}
+            dotRadius={compactViewport ? 3.1 : 3.1}
           />
           <div className="lull-timer-stack">
             <div className="lull-timer-text">{formatMmSs(remainingSec)}</div>

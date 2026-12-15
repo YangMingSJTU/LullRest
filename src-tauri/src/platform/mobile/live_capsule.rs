@@ -83,39 +83,43 @@ pub fn build_live_capsule_payload(snap: &AppSnapshot) -> LiveCapsulePayload {
 
     let (title, body, short_critical_text) = match snap.status {
         GlobalStatus::Paused => {
+            let mmss = format_mm_ss(remaining_sec);
             if zh {
-                ("轻息 · 已暂停".into(), "护眼计时已暂停".into(), "暂停".into())
+                ("已暂停".into(), "点击继续".into(), mmss)
             } else {
-                ("LullRest · Paused".into(), "Eye care timer paused".into(), "Paused".into())
+                ("Paused".into(), "Tap to resume".into(), mmss)
             }
         }
         GlobalStatus::SystemDnd | GlobalStatus::FullscreenDnd => {
+            let mmss = format_mm_ss(remaining_sec);
             if zh {
-                ("轻息 · 勿扰中".into(), "跟随系统勿扰暂停提醒".into(), "勿扰".into())
+                ("系统勿扰".into(), "勿扰期间自动暂停 · 点击切换".into(), mmss)
             } else {
-                ("LullRest · DND".into(), "Paused during Do Not Disturb".into(), "DND".into())
+                ("Do Not Disturb".into(), "Paused during DND · Tap to toggle".into(), mmss)
             }
         }
         GlobalStatus::IdlePaused => {
+            let mmss = format_mm_ss(remaining_sec);
             if zh {
-                ("轻息 · 息屏暂停".into(), "屏幕关闭期间自动暂停".into(), "息屏".into())
+                ("离开暂停".into(), "亮屏后自动恢复".into(), mmss)
             } else {
-                ("LullRest · Idle".into(), "Paused while screen is off".into(), "Idle".into())
+                ("Idle Paused".into(), "Resumes when active".into(), mmss)
             }
         }
         GlobalStatus::Preview => {
             let is_long = break_kind == "long";
+            let mmss = format_mm_ss(remaining_sec);
             if zh {
                 (
                     if is_long { "即将久坐长休" } else { "即将护眼短休" }.into(),
-                    format!("{} 秒后进入休息", remaining_sec),
-                    format!("{}s", remaining_sec),
+                    "点击暂停".into(),
+                    mmss,
                 )
             } else {
                 (
                     if is_long { "Long break soon" } else { "Eye break soon" }.into(),
-                    format!("Starting in {}s", remaining_sec),
-                    format!("{}s", remaining_sec),
+                    "Tap to pause".into(),
+                    mmss,
                 )
             }
         }
@@ -125,13 +129,13 @@ pub fn build_live_capsule_payload(snap: &AppSnapshot) -> LiveCapsulePayload {
             if zh {
                 (
                     if is_long { "久坐长休中" } else { "护眼短休中" }.into(),
-                    format!("剩余 {}", mmss),
+                    "点击暂停".into(),
                     mmss,
                 )
             } else {
                 (
                     if is_long { "Long break" } else { "Eye break" }.into(),
-                    format!("{} remaining", mmss),
+                    "Tap to pause".into(),
                     mmss,
                 )
             }
@@ -141,14 +145,14 @@ pub fn build_live_capsule_payload(snap: &AppSnapshot) -> LiveCapsulePayload {
             let mmss = format_mm_ss(remaining_sec);
             if zh {
                 (
-                    if is_long { "距离久坐长休" } else { "距离护眼短休" }.into(),
-                    format!("轻息守护中 · 剩余 {}", mmss),
+                    if is_long { "久坐长休" } else { "护眼短休" }.into(),
+                    "点击暂停".into(),
                     mmss,
                 )
             } else {
                 (
-                    if is_long { "Next long break" } else { "Next eye break" }.into(),
-                    format!("LullRest active · {}", mmss),
+                    if is_long { "Long break" } else { "Eye break" }.into(),
+                    "Tap to pause".into(),
                     mmss,
                 )
             }

@@ -390,23 +390,49 @@
   color: rgba(212, 218, 228, 0.72);
 }
 
-@media (max-width: 480px) {
+@media (max-width: 679px) {
+  .lull-badge {
+    font-size: 13px;
+    padding: 7px 16px;
+    margin-bottom: 22px;
+  }
+
   .lull-ring-wrap {
-    width: 212px;
-    height: 212px;
-    margin-bottom: 20px;
+    width: 236px;
+    height: 236px;
+    margin-bottom: 22px;
   }
 
   .lull-timer-text {
-    font-size: 46px;
+    font-size: 50px;
+  }
+
+  .lull-breath-cue {
+    font-size: 12.5px;
   }
 
   .lull-title {
-    font-size: 22px;
+    font-size: 24px;
+    margin-bottom: 8px;
   }
 
   .lull-subtitle {
-    font-size: 13.5px;
-    margin-bottom: 26px;
+    font-size: 14.5px;
+    margin-bottom: 30px;
+  }
+
+  .lull-actions {
+    gap: 12px;
+    min-height: 48px;
+  }
+
+  .lull-btn {
+    min-height: 48px;
+    padding: 11px 24px;
+    font-size: 14.5px;
+  }
+
+  .lull-btn-hold {
+    min-width: 152px;
   }
 }

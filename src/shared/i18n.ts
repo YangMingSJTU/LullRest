@@ -116,6 +116,9 @@ export interface Messages {
   onbStartBtn: string;
   onbRemainingHint: (n: number) => string;
   onbAllReadyHint: string;
+  oemLockTitle: string;
+  oemLockBtn: string;
+  oemAutostartBtn: string;
   // Shortcuts (max 3 keys, customizable pause)
   shortcutPause: string;
   shortcutEsc: string;
@@ -249,19 +252,22 @@ const zh: Messages = {
   onbLongNote: "每 60 分钟 · 起身舒展 5 分钟",
   onbNextBtn: "继续设置权限",
   onbPermsTitle: "开启 3 项核心权限即可出发",
-  onbPermsSubtitle: "缺一不可：用于灵动胶囊倒计时、后台稳态计时以及跨应用轻柔暗幕。",
+  onbPermsSubtitle: "缺一不可：用于静默通知栏控制、后台稳态计时以及跨应用轻柔暗幕。",
   onbRequiredTag: "必选",
   onbReadyProgress: (ready, total) => `已就绪 ${ready} / ${total}`,
-  onbPermNotifTitle: "通知与实时胶囊",
-  onbPermNotifDesc: "仅保留 1 枚原地刷新的倒计时胶囊；短休/长休提醒到期自动销毁，眨眼绝不发通知。",
+  onbPermNotifTitle: "通知权限（常驻控制卡）",
+  onbPermNotifDesc: "顶部仅留安静圆环；下拉点击卡片可暂停，提醒到期即毁，眨眼不发通知。",
   onbPermBatteryTitle: "后台防清理（忽略电池优化）",
-  onbPermBatteryDesc: "防止切出应用或后台驻留期间被系统挂起，确保每轮 20 分钟护眼准时抵达。",
+  onbPermBatteryDesc: "防止后台驻留期间被系统挂起，确保每轮 20 分钟护眼准时抵达。",
   onbPermOverlayTitle: "跨应用显示（悬浮暗幕）",
-  onbPermOverlayDesc: "在其他应用上方呈现轻柔边缘微暗与休息暗幕；眨眼与预告全触控透传，不打断操作。",
+  onbPermOverlayDesc: "在其他应用上方呈现轻柔暗幕；眨眼与预告全触控透传，不打断操作。",
   onbBackBtn: "上一步",
   onbStartBtn: "开始护眼守护",
   onbRemainingHint: (n) => `还差 ${n} 项必选权限，全部开启后即可开始`,
   onbAllReadyHint: "3 项权限已全部就绪，可以开启今日守护",
+  oemLockTitle: "防一键清理（多任务锁卡 + 自启动）",
+  oemLockBtn: "自启动设置",
+  oemAutostartBtn: "前往设置",
   shortcutPause: "暂停 / 继续",
   shortcutEsc: "退出休息",
   shortcutEscBadge: "长按 Esc 1.5s",
@@ -392,19 +398,22 @@ const en: Messages = {
   onbLongNote: "Every 60 min · Stand and stretch for 5 min",
   onbNextBtn: "Continue to Permissions",
   onbPermsTitle: "Enable 3 essential permissions",
-  onbPermsSubtitle: "All 3 are required for live countdown capsules, reliable background timers, and cross-app dimming veils.",
+  onbPermsSubtitle: "All 3 are required for quiet shade controls, reliable background timers, and cross-app dimming veils.",
   onbRequiredTag: "Required",
   onbReadyProgress: (ready, total) => `${ready} / ${total} Ready`,
-  onbPermNotifTitle: "Notifications & Live Capsule",
-  onbPermNotifDesc: "Keeps a single in-place countdown capsule; break alerts auto-dismiss after finishing, and blink cues never notify.",
-  onbPermBatteryTitle: "Background Protection (Battery)",
-  onbPermBatteryDesc: "Prevents the system from suspending timers in the background so every 20-minute break arrives on time.",
+  onbPermNotifTitle: "Notifications & Shade Card",
+  onbPermNotifDesc: "Quiet status icon only; tap the shade card to pause anytime. Blink cues never notify.",
+  onbPermBatteryTitle: "Background Protection",
+  onbPermBatteryDesc: "Keeps timers active in the background so every 20-minute break arrives on time.",
   onbPermOverlayTitle: "Display Over Other Apps",
-  onbPermOverlayDesc: "Renders gentle edge cues and break veils over other apps; blink and preview touches pass straight through.",
+  onbPermOverlayDesc: "Shows gentle veils over other apps; blink and preview touches pass right through.",
   onbBackBtn: "Back",
   onbStartBtn: "Start Eye Care",
   onbRemainingHint: (n) => `${n} required permission${n > 1 ? "s" : ""} remaining to continue`,
   onbAllReadyHint: "All required permissions ready — let's begin",
+  oemLockTitle: "Recents Lock & Autostart",
+  oemLockBtn: "Autostart",
+  oemAutostartBtn: "Open",
   shortcutPause: "Pause / Resume",
   shortcutEsc: "Dismiss break",
   shortcutEscBadge: "Hold Esc 1.5s",
@@ -448,4 +457,67 @@ const en: Messages = {
 
 export function getMessages(lang: ResolvedLang): Messages {
   return lang === "zh" ? zh : en;
+}
+
+export function getOemKeepAliveInfo(
+  manufacturer: string | undefined,
+  lang: ResolvedLang,
+): { isChineseOem: boolean; tip: string } {
+  const m = (manufacturer || "").toLowerCase();
+  const zhMode = lang === "zh";
+
+  if (/xiaomi|redmi|poco/.test(m)) {
+    return {
+      isChineseOem: true,
+      tip: zhMode
+        ? "小米 / Redmi：进入系统多任务后长按「轻息」卡片点击小锁图标，并建议开启自启动。"
+        : "Xiaomi / Redmi: Long-press LullRest in Recents to lock it, and allow Autostart.",
+    };
+  }
+  if (/huawei/.test(m)) {
+    return {
+      isChineseOem: true,
+      tip: zhMode
+        ? "华为：上滑进入多任务后向下轻拉「轻息」卡片出现小锁，并在应用启动管理中改为手动允许。"
+        : "Huawei: Pull down LullRest in Recents to lock it, and enable manual App Launch.",
+    };
+  }
+  if (/honor/.test(m)) {
+    return {
+      isChineseOem: true,
+      tip: zhMode
+        ? "荣耀：进入多任务后向下轻拉「轻息」卡片加锁，并在应用启动管理中开启允许后台活动。"
+        : "Honor: Pull down LullRest in Recents to lock it, and allow background launch.",
+    };
+  }
+  if (/oppo|oneplus|realme/.test(m)) {
+    return {
+      isChineseOem: true,
+      tip: zhMode
+        ? "OPPO / 一加 / 真我：进入多任务点击「轻息」卡片右上角菜单选择「锁定」，并开启允许自启动。"
+        : "OPPO / OnePlus / realme: Tap card menu in Recents -> Lock, and allow Autostart.",
+    };
+  }
+  if (/vivo|iqoo/.test(m)) {
+    return {
+      isChineseOem: true,
+      tip: zhMode
+        ? "vivo / iQOO：进入多任务向下轻拉「轻息」卡片加锁，并在应用权限中允许后台高耗电与自启动。"
+        : "vivo / iQOO: Pull down LullRest in Recents to lock it, and allow background power & autostart.",
+    };
+  }
+  if (/samsung/.test(m)) {
+    return {
+      isChineseOem: false,
+      tip: zhMode
+        ? "三星：可在多任务中点击「轻息」图标选择「锁定此应用程序」，并在电池中设为不受限制。"
+        : "Samsung: Tap app icon in Recents -> Keep open, and set Battery to Unrestricted.",
+    };
+  }
+  return {
+    isChineseOem: false,
+    tip: zhMode
+      ? "若遇后台被杀，可在系统多任务界面锁定「轻息」卡片，并检查应用详情中的后台运行权限。"
+      : "If background timers stop, lock LullRest in Recents and check App Info background settings.",
+  };
 }

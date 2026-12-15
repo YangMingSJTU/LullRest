@@ -7,9 +7,19 @@ import android.app.PendingIntent
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
+import android.view.View
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 
 interface LiveCapsuleRenderer {
@@ -35,10 +45,10 @@ class DefaultLiveCapsuleRenderer : LiveCapsuleRenderer {
 
         val capsuleChannel = NotificationChannel(
             CHANNEL_CAPSULE,
-            "LullRest Live Rhythm",
+            "LullRest Quiet Rhythm",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Ongoing gentle countdown capsule"
+            description = "Quiet ongoing eye-care status card"
             setShowBadge(false)
             setSound(null, null)
             enableVibration(false)
@@ -103,74 +113,176 @@ class DefaultLiveCapsuleRenderer : LiveCapsuleRenderer {
         )
     }
 
-    private fun smallIconRes(context: Context): Int {
-        val mipmap = context.applicationInfo.icon
-        return if (mipmap != 0) mipmap else android.R.drawable.ic_lock_idle_alarm
+    private fun isNightMode(context: Context): Boolean {
+        val mask = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        return mask == Configuration.UI_MODE_NIGHT_YES
+    }
+
+    private fun resolveAccentColor(args: LiveCapsuleArgs, isDark: Boolean): Int {
+        return when {
+            args.paused || args.status == "paused" ->
+                if (isDark) Color.rgb(245, 185, 97) else Color.rgb(217, 138, 31)
+            args.breakKind == "long" ->
+                if (isDark) Color.rgb(230, 198, 156) else Color.rgb(185, 134, 72)
+            else ->
+                if (isDark) Color.rgb(238, 241, 246) else Color.rgb(27, 31, 39)
+        }
+    }
+
+    private fun renderProgressRingBitmap(
+        context: Context,
+        args: LiveCapsuleArgs,
+        progressFrac: Float,
+        isDark: Boolean
+    ): Bitmap {
+        val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
+        val sizePx = (38f * density).toInt().coerceAtLeast(38)
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val cx = sizePx / 2f
+        val cy = sizePx / 2f
+        val stroke = 2.6f * density
+        val radius = (sizePx / 2f) - stroke - (1.5f * density)
+        val oval = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
+
+        val trackColor = if (isDark) Color.argb(26, 255, 255, 255) else Color.argb(24, 24, 28, 38)
+        val accentColor = resolveAccentColor(args, isDark)
+        val iconColor = if (isDark) Color.rgb(241, 243, 247) else Color.rgb(23, 26, 33)
+
+        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = stroke
+            color = trackColor
+        }
+        canvas.drawCircle(cx, cy, radius, trackPaint)
+
+        val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = stroke
+            strokeCap = Paint.Cap.ROUND
+            color = accentColor
+        }
+        val sweep = 360f * progressFrac.coerceIn(0.02f, 1f)
+        canvas.drawArc(oval, -90f, sweep, false, arcPaint)
+
+        val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = iconColor
+        }
+
+        if (args.paused || args.status == "paused") {
+            val w = 4.6f * density
+            val h = 5.4f * density
+            val left = cx - w * 0.42f
+            val path = Path().apply {
+                moveTo(left, cy - h)
+                lineTo(left + w, cy)
+                lineTo(left, cy + h)
+                close()
+            }
+            canvas.drawPath(path, glyphPaint)
+        } else {
+            val barW = 2.4f * density
+            val barH = 9.4f * density
+            val gap = 2.5f * density
+            val corner = 0.9f * density
+            canvas.drawRoundRect(
+                RectF(cx - gap / 2f - barW, cy - barH / 2f, cx - gap / 2f, cy + barH / 2f),
+                corner,
+                corner,
+                glyphPaint
+            )
+            canvas.drawRoundRect(
+                RectF(cx + gap / 2f, cy - barH / 2f, cx + gap / 2f + barW, cy + barH / 2f),
+                corner,
+                corner,
+                glyphPaint
+            )
+        }
+
+        return bitmap
+    }
+
+    private fun renderBottomBarBitmap(
+        args: LiveCapsuleArgs,
+        progressFrac: Float,
+        isDark: Boolean
+    ): Bitmap {
+        val w = 240
+        val h = 4
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+
+        val trackColor = if (isDark) Color.argb(26, 255, 255, 255) else Color.argb(22, 24, 28, 38)
+        val trackPaint = Paint().apply { color = trackColor }
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), trackPaint)
+
+        val fillPaint = Paint().apply { color = resolveAccentColor(args, isDark) }
+        val fillW = (w * progressFrac.coerceIn(0f, 1f)).coerceAtLeast(if (progressFrac > 0f) 4f else 0f)
+        canvas.drawRect(0f, 0f, fillW, h.toFloat(), fillPaint)
+
+        return bitmap
     }
 
     override fun buildOngoingNotification(context: Context, args: LiveCapsuleArgs): Notification {
         ensureChannels(context)
 
-        val toggleLabel = if (args.paused) args.resumeLabel else args.pauseLabel
         val togglePi = serviceActionIntent(context, LullRestForegroundService.ACTION_TOGGLE_PAUSE, 11)
-        val restPi = serviceActionIntent(context, LullRestForegroundService.ACTION_REST_NOW, 12)
-        val contentPi = launchMainPendingIntent(context)
+        val isDark = isNightMode(context)
+        val total = args.totalSec.coerceAtLeast(1)
+        val progressFrac = ((total - args.remainingSec).toFloat() / total.toFloat()).coerceIn(0f, 1f)
 
-        val showChronometer = !args.paused && args.status == "active" && args.remainingSec > 0
-        val targetWhen = if (showChronometer) {
-            System.currentTimeMillis() + args.remainingSec * 1000L
+        val views = RemoteViews(context.packageName, R.layout.lullrest_ongoing_notification)
+        views.setImageViewBitmap(
+            R.id.lullrest_ring_icon,
+            renderProgressRingBitmap(context, args, progressFrac, isDark)
+        )
+        views.setImageViewBitmap(
+            R.id.lullrest_bottom_bar,
+            renderBottomBarBitmap(args, progressFrac, isDark)
+        )
+        views.setTextViewText(R.id.lullrest_title, args.title)
+        views.setTextViewText(R.id.lullrest_hint, args.body)
+        views.setOnClickPendingIntent(R.id.lullrest_notif_root, togglePi)
+
+        val isTicking = !args.paused &&
+            (args.status == "active" || args.status == "preview" || args.status == "resting") &&
+            args.remainingSec > 0
+
+        if (isTicking) {
+            val baseElapsed = SystemClock.elapsedRealtime() + args.remainingSec * 1000L
+            views.setViewVisibility(R.id.lullrest_chrono, View.VISIBLE)
+            views.setViewVisibility(R.id.lullrest_static_time, View.GONE)
+            views.setChronometer(R.id.lullrest_chrono, baseElapsed, null, true)
+            views.setChronometerCountDown(R.id.lullrest_chrono, true)
         } else {
-            System.currentTimeMillis()
-        }
-
-        val builder = NotificationCompat.Builder(context, CHANNEL_CAPSULE)
-            .setSmallIcon(smallIconRes(context))
-            .setContentTitle(args.title)
-            .setContentText(args.body)
-            .setContentIntent(contentPi)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setSilent(true)
-            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .addAction(0, toggleLabel, togglePi)
-            .addAction(0, args.restNowLabel, restPi)
-
-        if (showChronometer) {
-            builder.setWhen(targetWhen)
-                .setUsesChronometer(true)
-                .setChronometerCountDown(true)
-        } else {
-            builder.setUsesChronometer(false)
-        }
-
-        if (args.phaseType == "preview" || args.phaseType == "resting") {
-            val total = args.totalSec.coerceAtLeast(1)
-            val progress = (total - args.remainingSec).coerceIn(0, total)
-            builder.setProgress(total, progress, false)
-        }
-
-        val notification = builder.build()
-
-        // Android 16+ (API 36) Live Updates / Promoted Ongoing Capsule via safe reflection
-        if (Build.VERSION.SDK_INT >= 36) {
-            try {
-                val nativeBuilder = Notification.Builder.recoverBuilder(context, notification)
-                val setPromoted = Notification.Builder::class.java.methods
-                    .firstOrNull { it.name == "setRequestPromotedOngoing" && it.parameterCount == 1 }
-                setPromoted?.invoke(nativeBuilder, true)
-
-                val setCritical = Notification.Builder::class.java.methods
-                    .firstOrNull { it.name == "setShortCriticalText" && it.parameterCount == 1 }
-                setCritical?.invoke(nativeBuilder, args.shortCriticalText)
-
-                return nativeBuilder.build()
-            } catch (_: Throwable) {
-                // Fallback transparently to standard notification on non-LiveUpdate builds
+            views.setViewVisibility(R.id.lullrest_chrono, View.GONE)
+            if (args.shortCriticalText.isNotBlank()) {
+                views.setViewVisibility(R.id.lullrest_static_time, View.VISIBLE)
+                views.setTextViewText(R.id.lullrest_static_time, args.shortCriticalText)
+            } else {
+                views.setViewVisibility(R.id.lullrest_static_time, View.GONE)
             }
         }
 
-        return notification
+        // Quiet status bar: monochrome ring small icon only, no promoted countdown capsule
+        return NotificationCompat.Builder(context, CHANNEL_CAPSULE)
+            .setSmallIcon(R.drawable.ic_stat_lullrest)
+            .setColor(Color.rgb(24, 27, 34))
+            .setContentTitle(args.title)
+            .setContentText(args.body)
+            .setContentIntent(togglePi)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(views)
+            .setCustomBigContentView(views)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setShowWhen(false)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .build()
     }
 
     override fun showBreakNotification(context: Context, args: BreakNotificationArgs) {
@@ -182,7 +294,8 @@ class DefaultLiveCapsuleRenderer : LiveCapsuleRenderer {
         val timeoutMs = args.durationSec.coerceAtLeast(5) * 1000L
 
         val notification = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(smallIconRes(context))
+            .setSmallIcon(R.drawable.ic_stat_lullrest)
+            .setColor(Color.rgb(24, 27, 34))
             .setContentTitle(args.title)
             .setContentText(args.body)
             .setContentIntent(launchMainPendingIntent(context))

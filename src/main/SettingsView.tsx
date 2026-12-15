@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { CheckCircle2, Clock, Eye, PersonStanding, Sparkles, Volume2 } from "lucide-react";
 
 import { playRestEndChime } from "../shared/audio";
-import { Messages } from "../shared/i18n";
+import { getMessages, getOemKeepAliveInfo, resolveLanguage } from "../shared/i18n";
 import {
   AppConfig,
   AppSnapshot,
@@ -48,18 +48,18 @@ function PermissionRow({
   onGrant: () => void;
 }) {
   return (
-    <div className="flex min-h-[44px] items-center justify-between gap-3 px-4 py-2">
-      <span className="text-[12px]">{label}</span>
+    <div className="flex min-h-[52px] items-center justify-between gap-3 px-4 py-2.5 md:min-h-[46px] md:py-2">
+      <span className="text-[14.5px] md:text-[13px]">{label}</span>
       {granted ? (
-        <span className="inline-flex shrink-0 items-center gap-1 text-[11.5px] font-medium text-emerald-600 dark:text-emerald-400">
-          <CheckCircle2 size={13} />
+        <span className="inline-flex shrink-0 items-center gap-1 text-[13px] font-medium text-emerald-600 dark:text-emerald-400 md:text-[12px]">
+          <CheckCircle2 size={14.5} className="md:h-3.5 md:w-3.5" />
           <span>{readyText}</span>
         </span>
       ) : (
         <button
           type="button"
           onClick={onGrant}
-          className="lull-btn-primary shrink-0 rounded-full px-3 py-1 text-[11px] font-medium"
+          className="lull-btn-primary shrink-0 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium md:px-3 md:py-1 md:text-[11.5px]"
         >
           {grantText}
         </button>
@@ -82,11 +82,11 @@ export function SettingsView({
   snapshot: AppSnapshot;
   capabilities: PlatformCapabilities;
   mobilePerms: MobilePermissions | null;
-  t: Messages;
+  t: ReturnType<typeof getMessages>;
   isMac: boolean;
   autostart: boolean;
   onToggleAutostart: (next: boolean) => void;
-  onRequestPermission: (kind: "notifications" | "overlay" | "battery") => void;
+  onRequestPermission: (kind: "notifications" | "overlay" | "battery" | "autostart") => void;
   onPatchConfig: (patch: Partial<AppConfig>) => void;
 }) {
   const { config } = snapshot;
@@ -183,7 +183,7 @@ export function SettingsView({
           {/* Continuous Dimming Depth Slider + Live Miniature Preview */}
           <div className="flex flex-col">
             <SectionLabel text={t.groupDimming} />
-            <div className="lull-card flex h-[90px] items-center gap-3.5 rounded-[13px] px-3.5">
+            <div className="lull-card flex h-[104px] items-center gap-4 rounded-[14px] px-4 md:h-[94px] md:gap-3.5 md:rounded-[13px] md:px-3.5">
               <div className="dim-live-thumb">
                 <div
                   className="absolute inset-0 transition-opacity duration-100"
@@ -219,12 +219,12 @@ export function SettingsView({
                   }}
                 />
 
-                <div className="flex w-[44px] shrink-0 flex-col items-end justify-center leading-tight">
-                  <span className="font-mono text-[13px] font-semibold tabular-nums text-[var(--text-primary)]">
+                <div className="flex w-[48px] shrink-0 flex-col items-end justify-center leading-tight md:w-[44px]">
+                  <span className="font-mono text-[14.5px] font-semibold tabular-nums text-[var(--text-primary)] md:text-[13.5px]">
                     {dimPct}%
                   </span>
                   {isPureBlack && (
-                    <span className="mt-0.5 text-[9.5px] text-[var(--text-tertiary)]">
+                    <span className="mt-0.5 text-[10.5px] text-[var(--text-tertiary)] md:text-[10px]">
                       {t.dimPureBlack}
                     </span>
                   )}
@@ -236,7 +236,7 @@ export function SettingsView({
           {/* Isolated 2x2 Preview Grid (trial: true) */}
           <div className="flex flex-col">
             <SectionLabel text={t.groupPreview} />
-            <div className="lull-card grid h-[90px] grid-cols-2 grid-rows-2 gap-1.5 rounded-[13px] p-2">
+            <div className="lull-card grid h-[104px] grid-cols-2 grid-rows-2 gap-2 rounded-[14px] p-2 md:h-[94px] md:gap-1.5 md:rounded-[13px]">
               <PreviewTile
                 icon={<Eye size={13} strokeWidth={1.85} />}
                 label={t.btnTestBlink}
@@ -276,10 +276,10 @@ export function SettingsView({
               onChange={(v) => onPatchConfig({ showCapsule: v })}
             />
             {capabilities.isMobile && capabilities.supportsSystemOverlay && (
-              <div className="flex min-h-[48px] items-center justify-between gap-3 px-4 py-2">
+              <div className="flex min-h-[56px] items-center justify-between gap-3 px-4 py-2.5 md:min-h-[50px] md:py-2">
                 <div className="min-w-0">
-                  <div className="text-[12px]">{t.labelMobileOverlay}</div>
-                  <div className="mt-0.5 text-[10.5px] text-[var(--text-tertiary)]">
+                  <div className="text-[14.5px] md:text-[13px]">{t.labelMobileOverlay}</div>
+                  <div className="mt-0.5 text-[12px] text-[var(--text-tertiary)] md:text-[11px]">
                     {t.descMobileOverlay}
                   </div>
                 </div>
@@ -339,6 +339,21 @@ export function SettingsView({
                 grantText={t.permGrant}
                 onGrant={() => onRequestPermission("battery")}
               />
+              <div className="flex min-h-[56px] items-center justify-between gap-3 px-4 py-2.5 md:min-h-[48px] md:py-2">
+                <div className="min-w-0">
+                  <div className="text-[14.5px] md:text-[13px]">{t.oemLockTitle}</div>
+                  <div className="mt-0.5 text-[12px] leading-snug text-[var(--text-tertiary)] md:text-[11px]">
+                    {getOemKeepAliveInfo(mobilePerms.manufacturer, resolveLanguage(config.language)).tip}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onRequestPermission("autostart")}
+                  className="lull-btn-secondary shrink-0 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium md:px-3 md:py-1 md:text-[11.5px]"
+                >
+                  {t.oemAutostartBtn}
+                </button>
+              </div>
             </SettingsCard>
           </div>
         )}
@@ -347,16 +362,16 @@ export function SettingsView({
         <div>
           <SectionLabel text={t.groupGeneral} />
           <SettingsCard>
-            <div className="flex h-[42px] items-center justify-between px-4">
-              <span className="text-[12px]">{t.labelSoundEnabled}</span>
+            <div className="flex min-h-[52px] items-center justify-between px-4 md:min-h-[44px]">
+              <span className="text-[14.5px] md:text-[13px]">{t.labelSoundEnabled}</span>
               <div className="flex items-center gap-2.5">
                 {config.soundEnabled && (
                   <button
                     type="button"
                     onClick={() => playRestEndChime(config.soundVolume)}
-                    className="inline-flex h-6 items-center gap-1 rounded-full bg-[var(--btn-ghost-bg)] px-2.5 text-[11px] text-[var(--text-secondary)] transition hover:bg-[var(--btn-ghost-hover)] hover:text-[var(--text-primary)]"
+                    className="inline-flex h-7 items-center gap-1 rounded-full bg-[var(--btn-ghost-bg)] px-3 text-[12px] text-[var(--text-secondary)] transition hover:bg-[var(--btn-ghost-hover)] hover:text-[var(--text-primary)] md:h-6 md:px-2.5 md:text-[11.5px]"
                   >
-                    <Volume2 size={11.5} />
+                    <Volume2 size={12.5} className="md:h-3 md:w-3" />
                     <span>{t.soundTestBtn}</span>
                   </button>
                 )}
@@ -373,8 +388,8 @@ export function SettingsView({
                 onChange={onToggleAutostart}
               />
             )}
-            <div className="flex h-[42px] items-center justify-between px-4">
-              <span className="text-[12px]">{t.labelLanguage}</span>
+            <div className="flex min-h-[52px] items-center justify-between px-4 md:min-h-[44px]">
+              <span className="text-[14.5px] md:text-[13px]">{t.labelLanguage}</span>
               <SegmentedSelect
                 value={config.language}
                 options={[
@@ -385,8 +400,8 @@ export function SettingsView({
                 onChange={(v) => onPatchConfig({ language: v as AppConfig["language"] })}
               />
             </div>
-            <div className="flex h-[42px] items-center justify-between px-4">
-              <span className="text-[12px]">{t.labelTheme}</span>
+            <div className="flex min-h-[52px] items-center justify-between px-4 md:min-h-[44px]">
+              <span className="text-[14.5px] md:text-[13px]">{t.labelTheme}</span>
               <SegmentedSelect
                 value={config.theme}
                 options={[
@@ -407,13 +422,13 @@ export function SettingsView({
             <SettingsCard>
               <div className="px-4 py-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-[12px]">{t.shortcutPause}</span>
+                  <span className="text-[13px]">{t.shortcutPause}</span>
                   <div className="flex items-center gap-2">
                     {isCustomPauseShortcut && !recordingShortcut && (
                       <button
                         type="button"
                         onClick={resetPauseShortcutToDefault}
-                        className="text-[11px] text-[var(--text-tertiary)] transition hover:text-[var(--text-primary)]"
+                        className="text-[11.5px] text-[var(--text-tertiary)] transition hover:text-[var(--text-primary)]"
                       >
                         {t.shortcutResetDefault}
                       </button>
@@ -431,7 +446,7 @@ export function SettingsView({
                       }`}
                     >
                       {recordingShortcut ? (
-                        <span className="px-1.5 text-[11px] font-medium text-[var(--text-primary)]">
+                        <span className="px-1.5 text-[11.5px] font-medium text-[var(--text-primary)]">
                           {t.shortcutRecordPrompt}
                         </span>
                       ) : (
@@ -445,12 +460,12 @@ export function SettingsView({
                   </div>
                 </div>
                 {shortcutError && (
-                  <div className="mt-1 text-right text-[11px] text-amber-500">{shortcutError}</div>
+                  <div className="mt-1 text-right text-[11.5px] text-amber-500">{shortcutError}</div>
                 )}
               </div>
 
-              <div className="flex h-[42px] items-center justify-between px-4">
-                <span className="text-[12px]">{t.shortcutEsc}</span>
+              <div className="flex min-h-[44px] items-center justify-between px-4">
+                <span className="text-[13px]">{t.shortcutEsc}</span>
                 <kbd className="lull-kbd">{t.shortcutEscBadge}</kbd>
               </div>
             </SettingsCard>

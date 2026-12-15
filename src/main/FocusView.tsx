@@ -67,19 +67,19 @@ export function FocusView({
   }));
 
   return (
-    <main className="relative z-10 flex flex-1 flex-col overflow-y-auto px-4 pt-2 pb-4 md:overflow-hidden md:px-7 md:pt-1 md:pb-6">
-      <div className="mx-auto flex w-full max-w-[780px] flex-1 flex-col justify-between gap-5 md:gap-4">
+    <main className="relative z-10 flex flex-1 flex-col overflow-y-auto px-4 pt-1 pb-3 md:overflow-hidden md:px-7 md:pt-1 md:pb-6">
+      <div className="mx-auto flex w-full max-w-[780px] flex-1 flex-col justify-between gap-3.5 md:gap-4">
         {/* Upper Hero: Dual Concentric Dial + Compact Right Deck */}
-        <div className="grid flex-1 grid-cols-1 items-center gap-5 md:grid-cols-[276px_1fr] md:gap-7">
+        <div className="grid flex-1 grid-cols-1 items-center gap-3.5 md:grid-cols-[276px_1fr] md:gap-7">
           {/* Outer 60-Tick Break Ring + Inner 1.5px Blink Arc */}
-          <div className="flex items-center justify-center py-1 md:py-0">
-            <div className="relative flex h-[228px] w-[228px] items-center justify-center md:h-[240px] md:w-[240px]">
+          <div className="flex items-center justify-center py-0.5 md:py-0">
+            <div className="relative flex h-[236px] w-[236px] items-center justify-center md:h-[240px] md:w-[240px]">
               <div
                 className="lull-halo-outer"
                 style={{ animationPlayState: presented.isFrozen ? "paused" : "running" }}
               />
               <TickDial
-                size={224}
+                size={228}
                 progress={presented.remainingFrac}
                 activeColor={presented.dialColor}
                 trackColor="var(--ring-track)"
@@ -91,10 +91,10 @@ export function FocusView({
                 innerTrackColor="var(--blink-ring-track)"
               />
               <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="font-mono text-[36px] font-light leading-none tracking-[-0.025em] tabular-nums md:text-[38px]">
+                <span className="font-mono text-[44px] font-light leading-none tracking-[-0.025em] tabular-nums md:text-[40px]">
                   {formatMmSs(snapshot.nextBreakSec)}
                 </span>
-                <span className="mt-2 text-[11.5px] font-medium tracking-[0.02em] text-[var(--text-secondary)]">
+                <span className="mt-2.5 text-[14px] font-medium tracking-[0.02em] text-[var(--text-secondary)] md:mt-2 md:text-[12.5px]">
                   {snapshot.status === "paused"
                     ? t.statusPaused
                     : presented.isLongNext
@@ -102,7 +102,7 @@ export function FocusView({
                       : t.nextShortBreak}
                 </span>
                 {config.blinkEnabled && (
-                  <span className="mt-1.5 inline-flex items-center gap-1.5 font-mono text-[10.5px] tabular-nums text-[var(--text-tertiary)]">
+                  <span className="mt-2 inline-flex items-center gap-1.5 font-mono text-[12.5px] tabular-nums text-[var(--text-tertiary)] md:mt-1.5 md:text-[11.5px]">
                     <span
                       className="h-1.5 w-1.5 rounded-full"
                       style={{
@@ -126,12 +126,12 @@ export function FocusView({
           {/* Right: 3-Stage Rhythm Track + Refined Compact Action Bar */}
           <div className="flex flex-col gap-3.5 md:gap-4">
             {/* Action Row on narrow screens sits right under dial; on wide screens sits under rhythm */}
-            <div className="order-2 lull-card rounded-[14px] px-4 py-3.5 md:order-1">
+            <div className="order-2 lull-card rounded-[15px] px-4 py-4 md:order-1 md:rounded-[14px] md:py-3.5">
               <div className="mb-3 flex items-center justify-between">
-                <span className="text-[11.5px] font-medium text-[var(--text-secondary)]">
+                <span className="text-[13.5px] font-medium text-[var(--text-secondary)] md:text-[12.5px]">
                   {t.rhythmTitle}
                 </span>
-                <div className="flex items-center gap-1.5 font-mono text-[10.5px] text-[var(--text-tertiary)]">
+                <div className="flex items-center gap-1.5 font-mono text-[12px] text-[var(--text-tertiary)] md:text-[11px]">
                   {snapshot.monitorCount > 1 && (
                     <>
                       <span>{t.monitorsShort(snapshot.monitorCount)}</span>
@@ -150,7 +150,7 @@ export function FocusView({
               >
                 {rhythmSegments.map((seg) => (
                   <div key={seg.label} className="flex flex-col gap-1.5">
-                    <div className="h-[5px] overflow-hidden rounded-full bg-[var(--ring-track)]">
+                    <div className="h-[6px] overflow-hidden rounded-full bg-[var(--ring-track)] md:h-[5px]">
                       <div
                         className="h-full rounded-full transition-all duration-700"
                         style={{
@@ -161,7 +161,7 @@ export function FocusView({
                       />
                     </div>
                     <span
-                      className={`text-center font-mono text-[10px] ${
+                      className={`text-center font-mono text-[12px] md:text-[11px] ${
                         seg.active
                           ? "font-semibold text-[var(--text-primary)]"
                           : "text-[var(--text-tertiary)]"
@@ -175,17 +175,17 @@ export function FocusView({
             </div>
 
             {/* Action Row: Pause + Rest Now on left, Reset anchored on right */}
-            <div className="order-1 flex items-center justify-between gap-2 md:order-2">
-              <div className="flex items-center gap-2">
+            <div className="order-1 flex items-center justify-between gap-2.5 md:order-2 md:gap-2">
+              <div className="flex items-center gap-2.5 md:gap-2">
                 <button
                   type="button"
                   onClick={() => void invoke("toggle_pause")}
-                  className="lull-btn-primary inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-5 text-[12.5px] font-medium md:h-8 md:px-4 md:text-[12px]"
+                  className="lull-btn-primary inline-flex h-[46px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full px-6 text-[14.5px] font-medium md:h-9 md:gap-1.5 md:px-4.5 md:text-[13px]"
                 >
                   {snapshot.paused ? (
-                    <Play size={12} fill="currentColor" />
+                    <Play size={14} fill="currentColor" className="md:h-3 md:w-3" />
                   ) : (
-                    <Pause size={12} fill="currentColor" />
+                    <Pause size={14} fill="currentColor" className="md:h-3 md:w-3" />
                   )}
                   <span>{snapshot.paused ? t.btnResume : t.btnPause}</span>
                 </button>
@@ -198,7 +198,7 @@ export function FocusView({
                       trial: false,
                     })
                   }
-                  className="lull-btn-secondary inline-flex h-10 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-4 text-[12.5px] font-medium md:h-8 md:px-3.5 md:text-[12px]"
+                  className="lull-btn-secondary inline-flex h-[46px] shrink-0 items-center justify-center whitespace-nowrap rounded-full px-5 text-[14.5px] font-medium md:h-9 md:px-4 md:text-[13px]"
                 >
                   {t.btnRestNow}
                 </button>
@@ -208,9 +208,9 @@ export function FocusView({
                 type="button"
                 onClick={() => void invoke("reset_timer")}
                 title={t.btnResetTitle}
-                className="lull-btn-secondary flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)] md:h-8 md:w-8"
+                className="lull-btn-secondary flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)] md:h-9 md:w-9"
               >
-                <RotateCcw size={13} strokeWidth={1.9} />
+                <RotateCcw size={16} strokeWidth={1.9} className="md:h-3.5 md:w-3.5" />
               </button>
             </div>
           </div>
@@ -218,32 +218,32 @@ export function FocusView({
 
         {/* Bottom: 2x2 on narrow screens, 1 Primary + 3 Secondary Bento Stats on >=680px */}
         <section className="grid grid-cols-2 gap-2.5 md:grid-cols-[1.38fr_1fr_1fr_1fr]">
-          <div className="lull-card flex flex-col justify-between gap-2 rounded-[13px] px-3.5 py-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-secondary)]">
-                <Clock size={12.5} strokeWidth={1.9} />
-                <span>{t.statFocusTime}</span>
+          <div className="lull-card flex flex-col justify-between gap-2 rounded-[14px] px-3.5 py-2.5 md:rounded-[13px]">
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[12.5px] font-medium text-[var(--text-secondary)] md:text-[12px]">
+                <Clock size={13.5} strokeWidth={1.9} className="shrink-0 md:h-3 md:w-3" />
+                <span className="truncate">{t.statFocusTime}</span>
               </span>
-              <span className="shrink-0 rounded-full bg-[var(--btn-ghost-bg)] px-2 py-[1px] font-mono text-[10px] text-[var(--text-tertiary)]">
+              <span className="shrink-0 rounded-full bg-[var(--btn-ghost-bg)] px-2 py-[2px] font-mono text-[10.5px] text-[var(--text-tertiary)] md:py-[1px]">
                 {restBadge}
               </span>
             </div>
-            <div className="font-mono text-[19px] font-semibold leading-none tracking-tight tabular-nums text-[var(--text-primary)]">
+            <div className="font-mono text-[22px] font-semibold leading-none tracking-tight tabular-nums text-[var(--text-primary)] md:text-[20px]">
               {focusHours > 0 ? (
                 <>
                   <span>{focusHours}</span>
-                  <span className="ml-0.5 mr-1.5 text-[11px] font-normal text-[var(--text-tertiary)]">
+                  <span className="ml-0.5 mr-1.5 text-[12px] font-normal text-[var(--text-tertiary)] md:text-[11.5px]">
                     h
                   </span>
                   <span>{focusMins}</span>
-                  <span className="ml-0.5 text-[11px] font-normal text-[var(--text-tertiary)]">
+                  <span className="ml-0.5 text-[12px] font-normal text-[var(--text-tertiary)] md:text-[11.5px]">
                     m
                   </span>
                 </>
               ) : (
                 <>
                   <span>{focusMins}</span>
-                  <span className="ml-0.5 text-[11px] font-normal text-[var(--text-tertiary)]">
+                  <span className="ml-0.5 text-[12px] font-normal text-[var(--text-tertiary)] md:text-[11.5px]">
                     m
                   </span>
                 </>
@@ -254,16 +254,16 @@ export function FocusView({
           {secondaryStats.map((item) => (
             <div
               key={item.key}
-              className="lull-card flex flex-col justify-between gap-2 rounded-[13px] px-3.5 py-2.5"
+              className="lull-card flex flex-col justify-between gap-2 rounded-[14px] px-3.5 py-2.5 md:rounded-[13px]"
             >
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-secondary)]">
+              <span className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[12.5px] font-medium text-[var(--text-secondary)] md:text-[12px]">
                 {item.icon}
-                <span>{item.label}</span>
+                <span className="truncate">{item.label}</span>
               </span>
-              <div className="font-mono text-[19px] font-semibold leading-none tracking-tight tabular-nums text-[var(--text-primary)]">
+              <div className="font-mono text-[22px] font-semibold leading-none tracking-tight tabular-nums text-[var(--text-primary)] md:text-[20px]">
                 <span>{item.value}</span>
                 {t.statUnitCount && (
-                  <span className="ml-1 text-[11px] font-normal text-[var(--text-tertiary)]">
+                  <span className="ml-1 text-[12px] font-normal text-[var(--text-tertiary)] md:text-[11.5px]">
                     {t.statUnitCount}
                   </span>
                 )}

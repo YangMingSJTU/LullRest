@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
+import kotlin.math.abs
 
 class LullRestForegroundService : Service() {
     companion object {
@@ -15,12 +17,64 @@ class LullRestForegroundService : Service() {
         const val ACTION_REST_NOW = "com.yangmingsjtu.lullrest.action.REST_NOW"
         const val ACTION_SKIP_REST = "com.yangmingsjtu.lullrest.action.SKIP_REST"
 
+        private const val PERIODIC_RING_SYNC_MS = 30_000L
+
         @Volatile
         private var lastCapsule: LiveCapsuleArgs = LiveCapsuleArgs()
+        @Volatile
+        private var lastNotifiedStatus: String = ""
+        @Volatile
+        private var lastNotifiedPhase: String = ""
+        @Volatile
+        private var lastNotifiedKind: String = ""
+        @Volatile
+        private var lastNotifiedPaused: Boolean = false
+        @Volatile
+        private var lastNotifiedTitle: String = ""
+        @Volatile
+        private var lastNotifiedBody: String = ""
+        @Volatile
+        private var lastNotifiedRemaining: Int = -1
+        @Volatile
+        private var lastNotifiedElapsedMs: Long = 0L
         @Volatile
         private var running = false
 
         val renderer: LiveCapsuleRenderer = DefaultLiveCapsuleRenderer()
+
+        private fun shouldRefreshNotification(args: LiveCapsuleArgs, nowMs: Long): Boolean {
+            if (!running) return true
+            if (args.status != lastNotifiedStatus ||
+                args.phaseType != lastNotifiedPhase ||
+                args.breakKind != lastNotifiedKind ||
+                args.paused != lastNotifiedPaused ||
+                args.title != lastNotifiedTitle ||
+                args.body != lastNotifiedBody
+            ) {
+                return true
+            }
+            val elapsedSinceLastSec = ((nowMs - lastNotifiedElapsedMs).coerceAtLeast(0L) / 1000L).toInt()
+            val expectedRemaining = if (args.paused) {
+                lastNotifiedRemaining
+            } else {
+                (lastNotifiedRemaining - elapsedSinceLastSec).coerceAtLeast(0)
+            }
+            if (abs(expectedRemaining - args.remainingSec) > 3) {
+                return true
+            }
+            return (nowMs - lastNotifiedElapsedMs) >= PERIODIC_RING_SYNC_MS
+        }
+
+        private fun markNotified(args: LiveCapsuleArgs, nowMs: Long) {
+            lastNotifiedStatus = args.status
+            lastNotifiedPhase = args.phaseType
+            lastNotifiedKind = args.breakKind
+            lastNotifiedPaused = args.paused
+            lastNotifiedTitle = args.title
+            lastNotifiedBody = args.body
+            lastNotifiedRemaining = args.remainingSec
+            lastNotifiedElapsedMs = nowMs
+        }
 
         fun syncCapsule(context: Context, args: LiveCapsuleArgs) {
             lastCapsule = args
@@ -28,7 +82,9 @@ class LullRestForegroundService : Service() {
                 return
             }
 
+            val nowMs = SystemClock.elapsedRealtime()
             if (!running) {
+                markNotified(args, nowMs)
                 val intent = Intent(context, LullRestForegroundService::class.java).apply {
                     action = ACTION_START_OR_UPDATE
                 }
@@ -40,7 +96,8 @@ class LullRestForegroundService : Service() {
                     }
                 } catch (_: Throwable) {
                 }
-            } else {
+            } else if (shouldRefreshNotification(args, nowMs)) {
+                markNotified(args, nowMs)
                 val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                 nm?.notify(
                     DefaultLiveCapsuleRenderer.NOTIF_ID_CAPSULE,

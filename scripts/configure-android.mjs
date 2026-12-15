@@ -1,11 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
+import { syncAssets } from "./sync-assets.mjs";
 
 const androidDir = path.resolve("src-tauri/gen/android");
 if (!fs.existsSync(androidDir)) {
   console.error("[configure-android] Missing src-tauri/gen/android. Run `npx tauri android init` first.");
   process.exit(1);
 }
+
+syncAssets();
 
 // 1. Configure app/build.gradle.kts (minSdk = 28, compileSdk = 36, targetSdk = 36)
 const gradlePath = path.join(androidDir, "app/build.gradle.kts");

@@ -88,6 +88,11 @@ fn handle_native_event(app: &AppHandle, event: NativeMobileEvent) {
         NativeMobileEvent::AppPaused => {
             APP_IN_FOREGROUND.store(false, Ordering::SeqCst);
             scheduler.persist_runtime_state(app);
+            let snap = scheduler.snapshot();
+            if !matches!(snap.phase, Phase::Idle) {
+                let overlay_payload = live_capsule::build_system_overlay_payload(&snap);
+                let _ = app.lullrest_mobile().sync_system_overlay(overlay_payload);
+            }
         }
         NativeMobileEvent::AppResumed {
             wall_elapsed_sec,
@@ -96,6 +101,9 @@ fn handle_native_event(app: &AppHandle, event: NativeMobileEvent) {
             APP_IN_FOREGROUND.store(true, Ordering::SeqCst);
             BREAK_NOTIF_ACTIVE.store(false, Ordering::SeqCst);
             let _ = app.lullrest_mobile().cancel_break_notification();
+            let mut off_payload = live_capsule::build_system_overlay_payload(&scheduler.snapshot());
+            off_payload.enabled = false;
+            let _ = app.lullrest_mobile().sync_system_overlay(off_payload);
             scheduler.reconcile_elapsed(app, wall_elapsed_sec, screen_off_sec);
             if let Some(win) = app.get_webview_window("main") {
                 let snap = scheduler.snapshot();
@@ -133,16 +141,21 @@ pub fn ensure_monitors(_app: &AppHandle) -> usize {
 
 pub fn apply_effects(app: &AppHandle, fx: &TransitionEffects, snap: &AppSnapshot) {
     let mobile = app.lullrest_mobile();
+    let in_foreground = APP_IN_FOREGROUND.load(Ordering::SeqCst);
 
     if fx.sync_windows || !matches!(snap.phase, Phase::Idle) {
-        let overlay_payload = live_capsule::build_system_overlay_payload(snap);
+        let mut overlay_payload = live_capsule::build_system_overlay_payload(snap);
+        // Prevent double-overlay collision: WebView OverlayStage renders when app is in foreground;
+        // native TYPE_APPLICATION_OVERLAY takes over only while user is in other apps.
+        if in_foreground {
+            overlay_payload.enabled = false;
+        }
         let _ = mobile.sync_system_overlay(overlay_payload);
     }
 
     if let Some(kind) = fx.notify_break {
         let perms = mobile.get_permissions().unwrap_or_default();
         let overlay_showing = snap.config.mobile_overlay_enabled && perms.overlay_granted;
-        let in_foreground = APP_IN_FOREGROUND.load(Ordering::SeqCst);
         if !overlay_showing && !in_foreground {
             let payload = live_capsule::build_break_notification_payload(snap, kind);
             let _ = mobile.send_break_notification(payload);
@@ -219,6 +232,7 @@ pub fn get_permissions(app: &AppHandle) -> MobilePermissions {
         safe_bottom_px: raw.safe_bottom_px,
         safe_left_px: raw.safe_left_px,
         safe_right_px: raw.safe_right_px,
+        manufacturer: raw.manufacturer,
     }
 }
 

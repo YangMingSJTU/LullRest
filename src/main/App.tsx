@@ -150,7 +150,7 @@ export function App() {
       .catch(() => setAutostart(!next));
   };
 
-  const handleRequestPermission = (kind: "notifications" | "overlay" | "battery") => {
+  const handleRequestPermission = (kind: "notifications" | "overlay" | "battery" | "autostart") => {
     void invoke("request_mobile_permission", { kind })
       .then(() => {
         window.setTimeout(refreshMobilePerms, 450);
@@ -252,7 +252,7 @@ export function App() {
   };
 
   const statusPill = (
-    <span className="lull-card inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-[2px] text-[10.5px] font-medium text-[var(--text-secondary)]">
+    <span className="lull-card inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-[3px] text-[12px] font-medium text-[var(--text-secondary)] md:px-2 md:py-[2px] md:text-[11px]">
       <span
         className="h-1.5 w-1.5 rounded-full"
         style={{
@@ -313,14 +313,14 @@ export function App() {
 
       {/* Responsive Header: Compact on <680px, Centered 3-Tab on >=680px */}
       <header
-        className={`relative z-10 flex h-[52px] shrink-0 items-center justify-between px-4 md:grid md:grid-cols-[1fr_auto_1fr] md:pt-0.5 ${
+        className={`relative z-10 flex h-[56px] shrink-0 items-center justify-between px-4 md:grid md:h-[52px] md:grid-cols-[1fr_auto_1fr] md:pt-0.5 ${
           isMac ? "md:pl-[82px] md:pr-5" : "md:px-5"
         }`}
       >
         {/* Left: Breathing Emblem + Name (+ Authoritative Status Pill) */}
-        <div className="flex items-center gap-2">
-          <div className="lull-card flex h-[26px] w-[26px] items-center justify-center rounded-[8px]">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+        <div className="flex items-center gap-2.5 md:gap-2">
+          <div className="lull-card flex h-[30px] w-[30px] items-center justify-center rounded-[9px] md:h-[26px] md:w-[26px] md:rounded-[8px]">
+            <svg className="h-[17px] w-[17px] md:h-[15px] md:w-[15px]" viewBox="0 0 24 24" fill="none">
               <circle
                 cx="12"
                 cy="12"
@@ -338,7 +338,7 @@ export function App() {
               <circle cx="12" cy="12" r="2.1" fill="currentColor" />
             </svg>
           </div>
-          <span className="shrink-0 whitespace-nowrap text-[13px] font-semibold tracking-tight">
+          <span className="shrink-0 whitespace-nowrap text-[15.5px] font-semibold tracking-tight md:text-[13.5px]">
             {t.appName}
           </span>
           {(!isMac || capabilities.isMobile) && statusPill}
@@ -356,12 +356,12 @@ export function App() {
             type="button"
             onClick={() => patchConfig({ theme: isDark ? "light" : "dark" })}
             title={t.labelTheme}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] transition hover:bg-[var(--btn-ghost-hover)] hover:text-[var(--text-primary)] md:h-7 md:w-7"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--text-secondary)] transition hover:bg-[var(--btn-ghost-hover)] hover:text-[var(--text-primary)] md:h-7 md:w-7"
           >
             {isDark ? (
-              <Sun size={14} strokeWidth={1.85} />
+              <Sun size={16} strokeWidth={1.85} className="md:h-3.5 md:w-3.5" />
             ) : (
-              <Moon size={14} strokeWidth={1.85} />
+              <Moon size={16} strokeWidth={1.85} className="md:h-3.5 md:w-3.5" />
             )}
           </button>
           {capabilities.supportsWindowControls && !isMac && (
@@ -387,16 +387,16 @@ export function App() {
 
       {/* Mobile on-demand background safeguard strip (auto-hides once ready) */}
       {needsPermAttention && page !== "settings" && (
-        <div className="relative z-10 mx-auto w-full max-w-[780px] px-4 pb-1 md:px-7">
-          <div className="lull-card flex items-center justify-between gap-2 rounded-[11px] px-3 py-1.5 text-[11.5px]">
+        <div className="relative z-10 mx-auto w-full max-w-[780px] px-4 pb-1.5 md:px-7">
+          <div className="lull-card flex items-center justify-between gap-2.5 rounded-[12px] px-3.5 py-2 text-[13px] md:text-[12px]">
             <span className="flex min-w-0 items-center gap-2 text-[var(--text-secondary)]">
-              <ShieldAlert size={13.5} className="shrink-0 text-amber-500" />
+              <ShieldAlert size={15} className="shrink-0 text-amber-500" />
               <span className="truncate">{missingPermissionMessage()}</span>
             </span>
             <button
               type="button"
               onClick={() => handleRequestPermission(nextMissingPermission())}
-              className="lull-btn-primary shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium"
+              className="lull-btn-primary shrink-0 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium md:px-3 md:py-1 md:text-[11.5px]"
             >
               {t.permBannerFix}
             </button>

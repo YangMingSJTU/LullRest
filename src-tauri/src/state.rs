@@ -258,6 +258,7 @@ pub struct MobilePermissions {
     pub safe_bottom_px: f32,
     pub safe_left_px: f32,
     pub safe_right_px: f32,
+    pub manufacturer: String,
 }
 
 #[allow(dead_code)]

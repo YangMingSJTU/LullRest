@@ -50,7 +50,8 @@ class LullRestMobilePlugin: Plugin {
         "batteryOptimizationIgnored": true,
         "sdkInt": 0,
         "isTablet": isTablet,
-        "supportsLiveCapsule": !isTablet
+        "supportsLiveCapsule": !isTablet,
+        "manufacturer": "apple"
       ])
     }
   }

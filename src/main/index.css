@@ -183,14 +183,21 @@
   input[type="range"].lull-slider::-webkit-slider-thumb {
     -webkit-appearance: none;
     appearance: none;
-    width: 16px;
-    height: 16px;
+    width: 20px;
+    height: 20px;
     border-radius: 999px;
     background: var(--btn-primary-bg);
     border: 2px solid var(--win-bg);
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
     cursor: pointer;
     transition: transform 0.14s ease, box-shadow 0.14s ease;
+  }
+
+  @media (min-width: 680px) {
+    input[type="range"].lull-slider::-webkit-slider-thumb {
+      width: 17px;
+      height: 17px;
+    }
   }
 
   @media (hover: hover) {

@@ -171,22 +171,22 @@ export function AboutView({
           </div>
 
           <div className="flex items-center gap-2">
-            <h1 className="text-[16.5px] font-semibold tracking-tight text-[var(--text-primary)]">
+            <h1 className="text-[18.5px] font-semibold tracking-tight text-[var(--text-primary)] md:text-[17px]">
               轻息 · LullRest
             </h1>
             <span
               data-no-drag
               onClick={handleVersionTap}
-              className="lull-card select-none rounded-full px-2 py-[1.5px] font-mono text-[10.5px] font-medium text-[var(--text-secondary)]"
+              className="lull-card select-none rounded-full px-2.5 py-[2px] font-mono text-[11.5px] font-medium text-[var(--text-secondary)] md:px-2 md:py-[1.5px] md:text-[11px]"
             >
               v{version}
             </span>
-            <span className="lull-card rounded-full px-2 py-[1.5px] font-mono text-[10px] text-[var(--text-tertiary)]">
+            <span className="lull-card rounded-full px-2.5 py-[2px] font-mono text-[11px] text-[var(--text-tertiary)] md:px-2 md:py-[1.5px] md:text-[10.5px]">
               MIT
             </span>
           </div>
 
-          <p className="mt-1 text-[12px] text-[var(--text-secondary)]">{t.aboutSlogan}</p>
+          <p className="mt-1.5 text-[13.5px] text-[var(--text-secondary)] md:mt-1 md:text-[12.5px]">{t.aboutSlogan}</p>
         </div>
 
         {/* 2. Evidence-Backed Scientific Rhythm Card */}
@@ -198,7 +198,7 @@ export function AboutView({
                 type="button"
                 onClick={() => openUrl(card.url)}
                 title={card.paperTitle}
-                className="group flex h-[38px] w-full items-center justify-between gap-2 px-4 text-left transition hover:bg-[var(--card-bg-hover)]"
+                className="group flex min-h-[46px] w-full items-center justify-between gap-2 px-4 py-2 text-left transition hover:bg-[var(--card-bg-hover)] md:min-h-[40px] md:py-1.5"
               >
                 <span className="flex min-w-0 items-center gap-2">
                   <span
@@ -208,21 +208,21 @@ export function AboutView({
                       boxShadow: `0 0 6px ${card.tone}`,
                     }}
                   />
-                  <span className="w-[68px] shrink-0 font-mono text-[11.5px] font-semibold tabular-nums text-[var(--text-primary)]">
+                  <span className="w-[74px] shrink-0 font-mono text-[12.5px] font-semibold tabular-nums text-[var(--text-primary)] md:w-[68px] md:text-[12px]">
                     {card.val}
                   </span>
-                  <span className="shrink-0 text-[12px] font-medium text-[var(--text-primary)]">
+                  <span className="shrink-0 text-[13.5px] font-medium text-[var(--text-primary)] md:text-[12.5px]">
                     {card.label}
                   </span>
-                  <span className="truncate text-[11px] text-[var(--text-tertiary)]">
+                  <span className="truncate text-[12px] text-[var(--text-tertiary)] md:text-[11.5px]">
                     · {card.note}
                   </span>
                 </span>
 
-                <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[10.5px] text-[var(--text-tertiary)] transition group-hover:text-[var(--text-secondary)]">
+                <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[11.5px] text-[var(--text-tertiary)] transition group-hover:text-[var(--text-secondary)] md:text-[11px]">
                   <span>{card.journal}</span>
                   <ArrowUpRight
-                    size={11.5}
+                    size={12}
                     className="transition-transform group-hover:translate-x-[1px] group-hover:-translate-y-[1px]"
                   />
                 </span>
@@ -237,22 +237,22 @@ export function AboutView({
             <button
               type="button"
               onClick={handleUpdateClick}
-              className="flex h-[40px] w-full items-center justify-between px-4 text-left transition hover:bg-[var(--card-bg-hover)]"
+              className="flex min-h-[48px] w-full items-center justify-between px-4 text-left transition hover:bg-[var(--card-bg-hover)] md:min-h-[42px]"
             >
-              <span className="inline-flex items-center gap-2.5 text-[12px] text-[var(--text-primary)]">
+              <span className="inline-flex items-center gap-2.5 text-[13.5px] text-[var(--text-primary)] md:text-[12.5px]">
                 <RefreshCw
-                  size={13.5}
+                  size={14.5}
                   strokeWidth={1.85}
-                  className={`text-[var(--text-secondary)] ${
+                  className={`text-[var(--text-secondary)] md:h-3.5 md:w-3.5 ${
                     updateState.kind === "checking" ? "animate-spin" : ""
                   }`}
                 />
                 <span>{t.aboutCheckUpdate}</span>
               </span>
 
-              <span className="inline-flex items-center gap-1.5 text-[11.5px]">
+              <span className="inline-flex items-center gap-1.5 text-[12.5px] md:text-[12px]">
                 {updateState.kind === "idle" && (
-                  <span className="font-mono text-[11px] text-[var(--text-tertiary)]">
+                  <span className="font-mono text-[12px] text-[var(--text-tertiary)] md:text-[11.5px]">
                     v{version}
                   </span>
                 )}
@@ -265,15 +265,15 @@ export function AboutView({
                   </span>
                 )}
                 {updateState.kind === "available" && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--btn-primary-bg)] px-2.5 py-0.5 text-[10.5px] font-medium text-[var(--btn-primary-text)]">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--btn-primary-bg)] px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--btn-primary-text)] md:text-[11px]">
                     <span>{t.aboutUpdateAvailable(updateState.version)}</span>
-                    <ExternalLink size={10.5} />
+                    <ExternalLink size={11} />
                   </span>
                 )}
                 {updateState.kind === "error" && (
                   <span className="inline-flex items-center gap-1 text-[var(--text-secondary)]">
                     <span>{t.aboutUpdateCheckFailed}</span>
-                    <ExternalLink size={11} />
+                    <ExternalLink size={11.5} />
                   </span>
                 )}
               </span>
@@ -282,41 +282,41 @@ export function AboutView({
             <button
               type="button"
               onClick={() => openUrl(REPO_URL)}
-              className="flex h-[40px] w-full items-center justify-between px-4 text-left transition hover:bg-[var(--card-bg-hover)]"
+              className="flex min-h-[48px] w-full items-center justify-between px-4 text-left transition hover:bg-[var(--card-bg-hover)] md:min-h-[42px]"
             >
-              <span className="inline-flex items-center gap-2.5 text-[12px] text-[var(--text-primary)]">
-                <Code2 size={13.5} strokeWidth={1.85} className="text-[var(--text-secondary)]" />
+              <span className="inline-flex items-center gap-2.5 text-[13.5px] text-[var(--text-primary)] md:text-[12.5px]">
+                <Code2 size={14.5} strokeWidth={1.85} className="text-[var(--text-secondary)] md:h-3.5 md:w-3.5" />
                 <span>{t.aboutGithub}</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[var(--text-tertiary)]">
+              <span className="inline-flex items-center gap-1.5 font-mono text-[12px] text-[var(--text-tertiary)] md:text-[11.5px]">
                 <span>YangMingSJTU/LullRest</span>
-                <ExternalLink size={11.5} />
+                <ExternalLink size={12} />
               </span>
             </button>
 
             <button
               type="button"
               onClick={() => openUrl(ISSUES_URL)}
-              className="flex h-[40px] w-full items-center justify-between px-4 text-left transition hover:bg-[var(--card-bg-hover)]"
+              className="flex min-h-[48px] w-full items-center justify-between px-4 text-left transition hover:bg-[var(--card-bg-hover)] md:min-h-[42px]"
             >
-              <span className="inline-flex items-center gap-2.5 text-[12px] text-[var(--text-primary)]">
+              <span className="inline-flex items-center gap-2.5 text-[13.5px] text-[var(--text-primary)] md:text-[12.5px]">
                 <MessageSquare
-                  size={13.5}
+                  size={14.5}
                   strokeWidth={1.85}
-                  className="text-[var(--text-secondary)]"
+                  className="text-[var(--text-secondary)] md:h-3.5 md:w-3.5"
                 />
                 <span>{t.aboutFeedback}</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[var(--text-tertiary)]">
+              <span className="inline-flex items-center gap-1.5 font-mono text-[12px] text-[var(--text-tertiary)] md:text-[11.5px]">
                 <span>Issues</span>
-                <ExternalLink size={11.5} />
+                <ExternalLink size={12} />
               </span>
             </button>
           </SettingsCard>
         </div>
 
         {/* 4. Subtle License Footer */}
-        <div className="text-[10.5px] text-[var(--text-tertiary)]">{t.aboutLicenseFooter}</div>
+        <div className="text-[11.5px] text-[var(--text-tertiary)] md:text-[11px]">{t.aboutLicenseFooter}</div>
       </div>
     </main>
   );

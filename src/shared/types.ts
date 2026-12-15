@@ -119,6 +119,7 @@ export interface MobilePermissions {
   safeBottomPx?: number;
   safeLeftPx?: number;
   safeRightPx?: number;
+  manufacturer?: string;
 }
 
 export const EVENT_STATE_CHANGED = "lullrest://state";

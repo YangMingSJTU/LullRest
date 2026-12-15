@@ -101,6 +101,7 @@ pub struct MobilePermissionsPayload {
     pub safe_bottom_px: f32,
     pub safe_left_px: f32,
     pub safe_right_px: f32,
+    pub manufacturer: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

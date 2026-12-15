@@ -4,10 +4,10 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.RadialGradient
-import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -19,6 +19,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
@@ -33,9 +34,10 @@ class DimOverlayController(private val context: Context) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
     private var containerView: OverlayRootView? = null
-    private var stageCanvasView: StageCanvasView? = null
+    private var stageBackdropView: StageBackdropView? = null
     private var centerPanel: LinearLayout? = null
     private var badgeView: TextView? = null
+    private var opticalDialView: OpticalDialView? = null
     private var titleView: TextView? = null
     private var subtitleView: TextView? = null
     private var extendBtn: TextView? = null
@@ -115,9 +117,9 @@ class DimOverlayController(private val context: Context) {
         val lp = buildLayoutParams(interactive)
         if (containerView == null) {
             val root = OverlayRootView(context)
-            val canvasView = StageCanvasView(context)
+            val backdrop = StageBackdropView(context)
             root.addView(
-                canvasView,
+                backdrop,
                 FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
@@ -125,6 +127,10 @@ class DimOverlayController(private val context: Context) {
             )
 
             val panel = buildCenterPanel()
+            if (interactive) {
+                panel.alpha = 0f
+                panel.animate().alpha(1f).setDuration(320L).start()
+            }
             root.addView(
                 panel,
                 FrameLayout.LayoutParams(
@@ -134,7 +140,7 @@ class DimOverlayController(private val context: Context) {
             )
 
             containerView = root
-            stageCanvasView = canvasView
+            stageBackdropView = backdrop
             centerPanel = panel
             currentlyInteractive = interactive
 
@@ -146,6 +152,12 @@ class DimOverlayController(private val context: Context) {
             }
         } else {
             currentlyInteractive = interactive
+            if (interactive) {
+                centerPanel?.apply {
+                    alpha = 0f
+                    animate().alpha(1f).setDuration(320L).start()
+                }
+            }
             try {
                 wm.updateViewLayout(containerView, lp)
             } catch (_: Throwable) {
@@ -161,39 +173,49 @@ class DimOverlayController(private val context: Context) {
         ).toInt()
     }
 
+    private fun dpF(value: Float): Float {
+        return TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            value,
+            context.resources.displayMetrics
+        )
+    }
+
     private fun buildCenterPanel(): LinearLayout {
         val panel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(24f), dp(32f), dp(24f), dp(32f))
+            setPadding(dp(24f), dp(48f), dp(24f), dp(48f))
         }
 
         val badge = TextView(context).apply {
-            setTextColor(Color.argb(200, 235, 238, 244))
-            textSize = 12.5f
-            setPadding(dp(14f), dp(6f), dp(14f), dp(6f))
+            setTextColor(Color.argb(205, 235, 238, 244))
+            textSize = 13f
+            letterSpacing = 0.04f
+            setPadding(dp(16f), dp(7f), dp(16f), dp(7f))
             background = GradientDrawable().apply {
-                cornerRadius = dp(999f).toFloat()
-                setColor(Color.argb(18, 255, 255, 255))
-                setStroke(dp(1f), Color.argb(32, 255, 255, 255))
+                cornerRadius = dpF(999f)
+                setColor(Color.argb(16, 255, 255, 255))
+                setStroke(dp(0.8f).coerceAtLeast(1), Color.argb(28, 255, 255, 255))
             }
         }
         badgeView = badge
 
-        val spacerTop = View(context)
-        val ringSpacerHeight = dp(248f)
+        val dialView = OpticalDialView(context)
+        opticalDialView = dialView
 
         val title = TextView(context).apply {
             setTextColor(Color.argb(242, 246, 247, 250))
             textSize = 24f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            letterSpacing = 0.015f
             gravity = Gravity.CENTER
         }
         titleView = title
 
         val subtitle = TextView(context).apply {
             setTextColor(Color.argb(176, 206, 212, 222))
-            textSize = 14f
+            textSize = 14.5f
             gravity = Gravity.CENTER
         }
         subtitleView = subtitle
@@ -203,15 +225,20 @@ class DimOverlayController(private val context: Context) {
             gravity = Gravity.CENTER
         }
 
+        val btnHeight = dp(48f)
+        val strokePx = dpF(0.9f).toInt().coerceAtLeast(1)
+
         val extend = TextView(context).apply {
-            setTextColor(Color.argb(190, 212, 218, 228))
-            textSize = 13f
+            setTextColor(Color.argb(200, 218, 224, 234))
+            textSize = 14.5f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             gravity = Gravity.CENTER
-            setPadding(dp(20f), dp(10f), dp(20f), dp(10f))
+            minWidth = dp(86f)
+            setPadding(dp(22f), 0, dp(22f), 0)
             background = GradientDrawable().apply {
-                cornerRadius = dp(999f).toFloat()
-                setColor(Color.TRANSPARENT)
-                setStroke(dp(1f), Color.argb(28, 255, 255, 255))
+                cornerRadius = dpF(999f)
+                setColor(Color.argb(8, 255, 255, 255))
+                setStroke(strokePx, Color.argb(30, 255, 255, 255))
             }
             setOnClickListener {
                 LullRestMobilePlugin.emitEvent("extendRest", mapOf("extraSec" to 60))
@@ -220,11 +247,16 @@ class DimOverlayController(private val context: Context) {
         extendBtn = extend
 
         val skipFrame = FrameLayout(context).apply {
-            minimumWidth = dp(128f)
+            minimumWidth = dp(156f)
             background = GradientDrawable().apply {
-                cornerRadius = dp(999f).toFloat()
-                setColor(Color.argb(18, 255, 255, 255))
-                setStroke(dp(1f), Color.argb(40, 255, 255, 255))
+                cornerRadius = dpF(999f)
+                setColor(Color.argb(22, 255, 255, 255))
+                setStroke(strokePx, Color.argb(46, 255, 255, 255))
+            }
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, view.height / 2f)
+                }
             }
             clipToOutline = true
         }
@@ -234,10 +266,11 @@ class DimOverlayController(private val context: Context) {
             scaleX = 0f
         }
         val skipLabel = TextView(context).apply {
-            setTextColor(Color.argb(232, 240, 243, 248))
-            textSize = 13f
+            setTextColor(Color.argb(238, 242, 245, 250))
+            textSize = 14.5f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             gravity = Gravity.CENTER
-            setPadding(dp(22f), dp(10f), dp(22f), dp(10f))
+            setPadding(dp(26f), 0, dp(26f), 0)
         }
         skipFrame.addView(
             fillView,
@@ -250,7 +283,7 @@ class DimOverlayController(private val context: Context) {
             skipLabel,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
                 Gravity.CENTER
             )
         )
@@ -278,21 +311,35 @@ class DimOverlayController(private val context: Context) {
         skipFillView = fillView
         skipLabelView = skipLabel
 
-        val gapView = View(context)
-        actionsRow.addView(extend)
-        actionsRow.addView(gapView, LinearLayout.LayoutParams(dp(12f), 1))
-        actionsRow.addView(skipFrame)
+        actionsRow.addView(extend, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, btnHeight))
+        actionsRow.addView(View(context), LinearLayout.LayoutParams(dp(12f), 1))
+        actionsRow.addView(skipFrame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, btnHeight))
 
-        panel.addView(badge)
-        panel.addView(spacerTop, LinearLayout.LayoutParams(1, ringSpacerHeight))
-        panel.addView(title, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(18f) })
-        panel.addView(subtitle, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(8f); bottomMargin = dp(28f) })
+        panel.addView(
+            badge,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(24f) }
+        )
+        panel.addView(
+            dialView,
+            LinearLayout.LayoutParams(dp(236f), dp(236f)).apply { bottomMargin = dp(22f) }
+        )
+        panel.addView(
+            title,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8f) }
+        )
+        panel.addView(
+            subtitle,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(30f) }
+        )
         panel.addView(actionsRow)
 
         return panel
@@ -312,7 +359,8 @@ class DimOverlayController(private val context: Context) {
             skipLabelView?.text = args.skipHoldText
         }
 
-        stageCanvasView?.invalidate()
+        stageBackdropView?.invalidate()
+        opticalDialView?.invalidate()
     }
 
     private fun startBlinkAnimation() {
@@ -322,7 +370,7 @@ class DimOverlayController(private val context: Context) {
             interpolator = DecelerateInterpolator()
             addUpdateListener { anim ->
                 blinkFraction = anim.animatedValue as Float
-                stageCanvasView?.invalidate()
+                stageBackdropView?.invalidate()
             }
             start()
         }
@@ -367,6 +415,8 @@ class DimOverlayController(private val context: Context) {
         currentlyInteractive = null
         val view = containerView ?: return
         containerView = null
+        stageBackdropView = null
+        opticalDialView = null
         try {
             wm.removeViewImmediate(view)
         } catch (_: Throwable) {
@@ -385,21 +435,10 @@ class DimOverlayController(private val context: Context) {
         }
     }
 
-    private inner class StageCanvasView(ctx: Context) : View(ctx) {
+    private inner class StageBackdropView(ctx: Context) : View(ctx) {
         private val vignettePaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val veilPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            strokeCap = Paint.Cap.ROUND
-        }
-        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(242, 246, 248, 252)
-            textAlign = Paint.Align.CENTER
-            typeface = Typeface.MONOSPACE
-        }
-        private val breathPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(145, 212, 218, 230)
-            textAlign = Paint.Align.CENTER
-        }
+        private val orbPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
@@ -411,16 +450,40 @@ class DimOverlayController(private val context: Context) {
             val isLong = args.breakKind == "long"
 
             if (args.phaseType == "resting") {
-                val veilAlpha = (args.dimOpacity.coerceIn(0.55f, 1.0f) * 255f).toInt()
-                val veilColor = when {
-                    args.dimOpacity >= 0.995f -> Color.argb(veilAlpha, 0, 0, 0)
-                    isLong -> Color.argb(veilAlpha, 14, 12, 10)
-                    else -> Color.argb(veilAlpha, 8, 9, 13)
-                }
-                veilPaint.color = veilColor
-                canvas.drawRect(0f, 0f, w, h, veilPaint)
+                val opacity = args.dimOpacity.coerceIn(0.55f, 1.0f)
+                if (opacity >= 0.995f) {
+                    veilPaint.shader = null
+                    veilPaint.color = Color.BLACK
+                    canvas.drawRect(0f, 0f, w, h, veilPaint)
+                } else {
+                    val alphaCenter = (opacity * 242f).toInt().coerceIn(0, 255)
+                    val alphaEdge = (opacity * 255f).toInt().coerceIn(0, 255)
+                    val centerCol = if (isLong) Color.argb(alphaCenter, 22, 19, 16) else Color.argb(alphaCenter, 16, 18, 24)
+                    val midCol = if (isLong) Color.argb(alphaEdge, 10, 9, 8) else Color.argb(alphaEdge, 7, 8, 12)
+                    val radius = (min(w, h) * 0.9f).coerceAtLeast(1f)
+                    veilPaint.shader = RadialGradient(
+                        w / 2f,
+                        h * 0.44f,
+                        radius,
+                        intArrayOf(centerCol, midCol, Color.argb(alphaEdge, 0, 0, 0)),
+                        floatArrayOf(0f, 0.65f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                    canvas.drawRect(0f, 0f, w, h, veilPaint)
 
-                drawOpticalDial(canvas, w / 2f, h / 2f - dp(22f), args, isLong)
+                    // Subtle breathing ambient orb
+                    val orbRadius = dpF(210f)
+                    val orbColor = if (isLong) Color.argb(24, 236, 204, 162) else Color.argb(22, 196, 212, 236)
+                    orbPaint.shader = RadialGradient(
+                        w / 2f,
+                        h * 0.45f,
+                        orbRadius,
+                        intArrayOf(orbColor, Color.TRANSPARENT),
+                        floatArrayOf(0f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                    canvas.drawCircle(w / 2f, h * 0.45f, orbRadius, orbPaint)
+                }
             } else {
                 val edgeAlphaFrac = when (args.phaseType) {
                     "blink" -> blinkFraction * args.vignetteIntensity
@@ -449,28 +512,60 @@ class DimOverlayController(private val context: Context) {
                 }
             }
         }
+    }
 
-        private fun drawOpticalDial(
-            canvas: Canvas,
-            cx: Float,
-            cy: Float,
-            args: SystemOverlayArgs,
-            isLong: Boolean
-        ) {
-            val dialR = dp(104f).toFloat()
+    private inner class OpticalDialView(ctx: Context) : View(ctx) {
+        private val ripplePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dpF(1f)
+        }
+        private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            strokeCap = Paint.Cap.ROUND
+        }
+        private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+        private val timerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(244, 246, 248, 252)
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+            fontFeatureSettings = "tnum"
+        }
+        private val breathPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(145, 212, 218, 230)
+            textAlign = Paint.Align.CENTER
+            letterSpacing = 0.08f
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+
+            val args = currentArgs
+            val isLong = args.breakKind == "long"
+            val cx = w / 2f
+            val cy = h / 2f
+            val dialR = (min(w, h) / 2f) - dpF(12f)
+
+            // Subtle outer halo ring
+            ripplePaint.color = Color.argb(18, 255, 255, 255)
+            canvas.drawCircle(cx, cy, dialR + dpF(8f), ripplePaint)
+
             val totalTicks = 60
             val total = args.totalSec.coerceAtLeast(1)
             val frac = (args.remainingSec.toFloat() / total).coerceIn(0f, 1f)
             val activeTicks = (frac * totalTicks).toInt()
 
             val activeColor = if (isLong) {
-                Color.argb(230, 244, 224, 194)
+                Color.argb(232, 244, 224, 194)
             } else {
-                Color.argb(230, 240, 244, 250)
+                Color.argb(232, 240, 244, 250)
             }
-            val trackColor = Color.argb(32, 255, 255, 255)
-            val tickLen = dp(10f).toFloat()
-            tickPaint.strokeWidth = dp(2f).toFloat()
+            val trackColor = Color.argb(30, 255, 255, 255)
+            val tickLen = dpF(10f)
+            tickPaint.strokeWidth = dpF(2.1f)
 
             for (i in 0 until totalTicks) {
                 val angle = Math.toRadians((i * 6.0) - 90.0)
@@ -487,14 +582,28 @@ class DimOverlayController(private val context: Context) {
                 )
             }
 
+            if (frac > 0.005f) {
+                val tipAngle = Math.toRadians((frac * 360.0) - 90.0)
+                val tipR = dialR - tickLen * 0.5f
+                dotPaint.color = activeColor
+                canvas.drawCircle(
+                    cx + cos(tipAngle).toFloat() * tipR,
+                    cy + sin(tipAngle).toFloat() * tipR,
+                    dpF(3.2f),
+                    dotPaint
+                )
+            }
+
             val mins = (args.remainingSec.coerceAtLeast(0)) / 60
             val secs = (args.remainingSec.coerceAtLeast(0)) % 60
             val mmss = String.format("%02d:%02d", mins, secs)
-            textPaint.textSize = dp(40f).toFloat()
-            canvas.drawText(mmss, cx, cy + dp(10f), textPaint)
 
-            breathPaint.textSize = dp(12f).toFloat()
-            canvas.drawText(args.breathText, cx, cy + dp(34f), breathPaint)
+            timerPaint.textSize = dpF(48f)
+            val timerBaseline = cy - ((timerPaint.descent() + timerPaint.ascent()) / 2f) - dpF(8f)
+            canvas.drawText(mmss, cx, timerBaseline, timerPaint)
+
+            breathPaint.textSize = dpF(12.5f)
+            canvas.drawText(args.breathText, cx, timerBaseline + dpF(28f), breathPaint)
         }
     }
 }
