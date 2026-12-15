@@ -92,6 +92,15 @@
     animation: lull-halo-pulse 5.4s ease-in-out infinite;
   }
 
+  .lull-eclipse-aura {
+    position: absolute;
+    inset: 12px;
+    border-radius: 999px;
+    filter: blur(26px);
+    pointer-events: none;
+    animation: lull-eclipse-breathe 4.8s ease-in-out infinite;
+  }
+
   /* Refined glass surface card */
   .lull-card {
     background: var(--card-bg);
@@ -250,5 +259,17 @@
   50% {
     transform: scale(1.032);
     opacity: 0.78;
+  }
+}
+
+@keyframes lull-eclipse-breathe {
+  0%,
+  100% {
+    transform: scale(0.95);
+    opacity: 0.62;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
   }
 }

@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { ArrowUpRight, Code2, ExternalLink, MessageSquare, RefreshCw } from "lucide-react";
 
 import { Messages } from "../shared/i18n";
-import { SettingsCard } from "./components";
+import { BrandMark, SettingsCard } from "./components";
 
 const REPO_URL = "https://github.com/YangMingSJTU/LullRest";
 const RELEASES_LATEST_URL = "https://github.com/YangMingSJTU/LullRest/releases/latest";
@@ -48,7 +48,7 @@ export function AboutView({
   debugEnabled: boolean;
   onUnlockDebug: () => void;
 }) {
-  const [version, setVersion] = useState("0.2.1");
+  const [version, setVersion] = useState("0.2.2");
   const [updateState, setUpdateState] = useState<UpdateState>({ kind: "idle" });
   const tapCountRef = useRef(0);
   const lastTapMsRef = useRef(0);
@@ -151,23 +151,7 @@ export function AboutView({
         {/* 1. Centered Brand Identity */}
         <div className="flex flex-col items-center text-center">
           <div className="lull-card mb-2 flex h-11 w-11 items-center justify-center rounded-[14px]">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-              <circle
-                cx="12"
-                cy="12"
-                r="8.5"
-                stroke="currentColor"
-                strokeOpacity="0.25"
-                strokeWidth="1.5"
-              />
-              <path
-                d="M12 3.5A8.5 8.5 0 1 1 5.2 17.1"
-                stroke="currentColor"
-                strokeWidth="1.9"
-                strokeLinecap="round"
-              />
-              <circle cx="12" cy="12" r="2.2" fill="currentColor" />
-            </svg>
+            <BrandMark className="h-[24px] w-[24px]" />
           </div>
 
           <div className="flex items-center gap-2">

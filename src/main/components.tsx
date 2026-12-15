@@ -1,5 +1,14 @@
 import type { ReactNode } from "react";
 
+export function BrandMark({ className = "h-[16px] w-[16px]" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.2" stroke="currentColor" strokeWidth="2.1" />
+      <circle cx="12" cy="12" r="2.4" fill="currentColor" fillOpacity="0.58" />
+    </svg>
+  );
+}
+
 export function TopTabButton({
   active,
   label,

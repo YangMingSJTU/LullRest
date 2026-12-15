@@ -16,6 +16,7 @@ import {
 
 import { getOemKeepAliveInfo, Messages, ResolvedLang } from "../shared/i18n";
 import { AppConfig, MobilePermissions, PlatformCapabilities } from "../shared/types";
+import { BrandMark } from "./components";
 
 type PermissionKind = "notifications" | "overlay" | "battery" | "autostart";
 
@@ -105,23 +106,7 @@ export function OnboardingView({
       <header className="relative z-10 flex h-[56px] shrink-0 items-center justify-between px-4 md:px-8">
         <div className="flex items-center gap-2.5">
           <div className="lull-card flex h-[30px] w-[30px] items-center justify-center rounded-[9px]">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-              <circle
-                cx="12"
-                cy="12"
-                r="8.5"
-                stroke="currentColor"
-                strokeOpacity="0.26"
-                strokeWidth="1.6"
-              />
-              <path
-                d="M12 3.5A8.5 8.5 0 1 1 5.2 17.1"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
-              <circle cx="12" cy="12" r="2.1" fill="currentColor" />
-            </svg>
+            <BrandMark className="h-[17px] w-[17px]" />
           </div>
           <span className="text-[15.5px] font-semibold tracking-tight">{t.appName}</span>
           <span className="lull-card rounded-full px-2.5 py-[2px] font-mono text-[11.5px] font-medium text-[var(--text-secondary)]">
@@ -158,23 +143,7 @@ export function OnboardingView({
                 <div className="relative mb-4 flex h-[74px] w-[74px] items-center justify-center">
                   <div className="lull-halo-outer" />
                   <div className="lull-card flex h-full w-full items-center justify-center rounded-full">
-                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none">
-                      <circle
-                        cx="12"
-                        cy="12"
-                        r="8.5"
-                        stroke="currentColor"
-                        strokeOpacity="0.24"
-                        strokeWidth="1.6"
-                      />
-                      <path
-                        d="M12 3.5A8.5 8.5 0 1 1 5.2 17.1"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                      />
-                      <circle cx="12" cy="12" r="2.2" fill="currentColor" />
-                    </svg>
+                    <BrandMark className="h-[34px] w-[34px]" />
                   </div>
                 </div>
                 <h1 className="text-[22px] font-semibold tracking-tight md:text-[24px]">

@@ -18,7 +18,7 @@ import {
   MobilePermissions,
 } from "../shared/types";
 import { AboutView } from "./AboutView";
-import { TopTabButton } from "./components";
+import { BrandMark, TopTabButton } from "./components";
 import { FocusView } from "./FocusView";
 import { OnboardingView } from "./OnboardingView";
 import { SettingsView } from "./SettingsView";
@@ -320,23 +320,7 @@ export function App() {
         {/* Left: Breathing Emblem + Name (+ Authoritative Status Pill) */}
         <div className="flex items-center gap-2.5 md:gap-2">
           <div className="lull-card flex h-[30px] w-[30px] items-center justify-center rounded-[9px] md:h-[26px] md:w-[26px] md:rounded-[8px]">
-            <svg className="h-[17px] w-[17px] md:h-[15px] md:w-[15px]" viewBox="0 0 24 24" fill="none">
-              <circle
-                cx="12"
-                cy="12"
-                r="8.5"
-                stroke="currentColor"
-                strokeOpacity="0.26"
-                strokeWidth="1.6"
-              />
-              <path
-                d="M12 3.5A8.5 8.5 0 1 1 5.2 17.1"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
-              <circle cx="12" cy="12" r="2.1" fill="currentColor" />
-            </svg>
+            <BrandMark className="h-[17px] w-[17px] md:h-[15px] md:w-[15px]" />
           </div>
           <span className="shrink-0 whitespace-nowrap text-[15.5px] font-semibold tracking-tight md:text-[13.5px]">
             {t.appName}

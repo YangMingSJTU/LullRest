@@ -3,22 +3,15 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- Subtle closed track ring -->
+    <!-- Closed luminous ring matching assets/brand/icon.png -->
     <path
         android:fillColor="#00000000"
         android:pathData="M12,3.5A8.5,8.5 0 1,1 11.99,3.5Z"
-        android:strokeAlpha="0.35"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="1.8" />
-    <!-- Primary emblem open arc matching app header -->
+        android:strokeWidth="2.5" />
+    <!-- Soft focal center dot -->
     <path
-        android:fillColor="#00000000"
-        android:pathData="M12,3.5A8.5,8.5 0 1,1 5.2,17.1"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeWidth="2.2" />
-    <!-- Focal center dot -->
-    <path
+        android:fillAlpha="0.65"
         android:fillColor="#FFFFFF"
-        android:pathData="M12,9.7A2.3,2.3 0 1,0 12,14.3A2.3,2.3 0 1,0 12,9.7Z" />
+        android:pathData="M12,9.4A2.6,2.6 0 1,0 12,14.6A2.6,2.6 0 1,0 12,9.4Z" />
 </vector>

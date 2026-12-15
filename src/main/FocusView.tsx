@@ -3,7 +3,7 @@ import { Clock, Eye, Pause, PersonStanding, Play, RotateCcw, Sparkles } from "lu
 
 import { Messages } from "../shared/i18n";
 import { PresentedState } from "../shared/statePresenter";
-import { TickDial } from "../shared/TickDial";
+import { EclipseDial } from "../shared/TickDial";
 import { AppSnapshot, formatMmSs } from "../shared/types";
 
 export function FocusView({
@@ -71,30 +71,38 @@ export function FocusView({
       <div className="mx-auto flex w-full max-w-[780px] flex-1 flex-col justify-between gap-3.5 md:gap-4">
         {/* Upper Hero: Dual Concentric Dial + Compact Right Deck */}
         <div className="grid flex-1 grid-cols-1 items-center gap-3.5 md:grid-cols-[276px_1fr] md:gap-7">
-          {/* Outer 60-Tick Break Ring + Inner 1.5px Blink Arc */}
+          {/* Pure Solar Eclipse Halo Dial + Curved Lower Blink Arc */}
           <div className="flex items-center justify-center py-0.5 md:py-0">
             <div className="relative flex h-[236px] w-[236px] items-center justify-center md:h-[240px] md:w-[240px]">
               <div
-                className="lull-halo-outer"
-                style={{ animationPlayState: presented.isFrozen ? "paused" : "running" }}
+                className="lull-eclipse-aura"
+                style={{
+                  background: `radial-gradient(circle, ${presented.auraColor} 0%, transparent 72%)`,
+                  animationPlayState: presented.isFrozen ? "paused" : "running",
+                }}
               />
-              <TickDial
-                size={228}
+              <EclipseDial
+                size={232}
                 progress={presented.remainingFrac}
                 activeColor={presented.dialColor}
                 trackColor="var(--ring-track)"
-                showInner={config.blinkEnabled}
-                innerProgress={presented.blinkRemainingFrac}
-                innerColor={
-                  presented.isFrozen ? "var(--ring-track)" : "var(--blink-ring-active)"
+                showBlink={config.blinkEnabled}
+                blinkProgress={presented.blinkRemainingFrac}
+                blinkColor={
+                  presented.isFrozen ? "var(--text-tertiary)" : "var(--dial-blink-active)"
                 }
-                innerTrackColor="var(--blink-ring-track)"
+                blinkTrackColor="var(--dial-blink-track)"
+                frozen={presented.isFrozen}
               />
-              <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="font-mono text-[44px] font-light leading-none tracking-[-0.025em] tabular-nums md:text-[40px]">
+              <div
+                className={`pointer-events-none absolute inset-0 flex flex-col items-center justify-center ${
+                  config.blinkEnabled ? "pb-2" : ""
+                }`}
+              >
+                <span className="font-mono text-[42px] font-light leading-none tracking-[-0.03em] tabular-nums md:text-[39px]">
                   {formatMmSs(snapshot.nextBreakSec)}
                 </span>
-                <span className="mt-2.5 text-[14px] font-medium tracking-[0.02em] text-[var(--text-secondary)] md:mt-2 md:text-[12.5px]">
+                <span className="mt-2 text-[13.5px] font-medium tracking-[0.02em] text-[var(--text-secondary)] md:text-[12.5px]">
                   {snapshot.status === "paused"
                     ? t.statusPaused
                     : presented.isLongNext
@@ -102,21 +110,17 @@ export function FocusView({
                       : t.nextShortBreak}
                 </span>
                 {config.blinkEnabled && (
-                  <span className="mt-2 inline-flex items-center gap-1.5 font-mono text-[12.5px] tabular-nums text-[var(--text-tertiary)] md:mt-1.5 md:text-[11.5px]">
-                    <span
-                      className="h-1.5 w-1.5 rounded-full"
-                      style={{
-                        background: presented.isFrozen
-                          ? "var(--text-tertiary)"
-                          : "var(--blink-ring-active)",
-                        opacity: presented.isFrozen ? 0.45 : 0.95,
-                      }}
-                    />
-                    <span>
-                      {presented.isFrozen
-                        ? `${t.nextBlink} —`
-                        : `${t.nextBlink} ${formatMmSs(snapshot.nextBlinkSec)}`}
-                    </span>
+                  <span
+                    className="mt-3 font-mono text-[12px] tabular-nums md:mt-2.5 md:text-[11.5px]"
+                    style={{
+                      color: presented.isFrozen
+                        ? "var(--text-tertiary)"
+                        : "var(--dial-blink-active)",
+                    }}
+                  >
+                    {presented.isFrozen
+                      ? `${t.nextBlink} —`
+                      : `${t.nextBlink} ${formatMmSs(snapshot.nextBlinkSec)}`}
                   </span>
                 )}
               </div>

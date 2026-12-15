@@ -136,7 +136,7 @@ class DefaultLiveCapsuleRenderer : LiveCapsuleRenderer {
         isDark: Boolean
     ): Bitmap {
         val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
-        val sizePx = (38f * density).toInt().coerceAtLeast(38)
+        val sizePx = (34f * density).toInt().coerceAtLeast(34)
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
@@ -266,7 +266,9 @@ class DefaultLiveCapsuleRenderer : LiveCapsuleRenderer {
             }
         }
 
-        // Quiet status bar: monochrome ring small icon only, no promoted countdown capsule
+        // Quiet status bar: monochrome ring small icon only, no promoted countdown capsule.
+        // Keep DecoratedCustomViewStyle without setCustomBigContentView so Android 12+ preserves
+        // the custom RemoteViews in both collapsed and expanded shade states (SystemUI controls the chevron).
         return NotificationCompat.Builder(context, CHANNEL_CAPSULE)
             .setSmallIcon(R.drawable.ic_stat_lullrest)
             .setColor(Color.rgb(24, 27, 34))
@@ -275,7 +277,6 @@ class DefaultLiveCapsuleRenderer : LiveCapsuleRenderer {
             .setContentIntent(togglePi)
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
             .setCustomContentView(views)
-            .setCustomBigContentView(views)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)

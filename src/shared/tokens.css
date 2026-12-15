@@ -20,6 +20,12 @@
   --ring-active: #1b1f27;
   --blink-ring-active: rgba(68, 124, 166, 0.68);
   --blink-ring-track: rgba(24, 28, 38, 0.055);
+  --dial-well-top: #ffffff;
+  --dial-well-bottom: #ece9e2;
+  --dial-well-ring: rgba(24, 28, 38, 0.085);
+  --dial-track-soft: rgba(24, 28, 38, 0.048);
+  --dial-blink-active: #2f73a6;
+  --dial-blink-track: rgba(47, 115, 166, 0.16);
   --accent-active: #10b981;
   --accent-long: #b98648;
   --accent-paused: #d98a1f;
@@ -52,6 +58,12 @@ html.dark {
   --ring-active: #eef1f6;
   --blink-ring-active: rgba(146, 198, 228, 0.74);
   --blink-ring-track: rgba(255, 255, 255, 0.052);
+  --dial-well-top: #181c25;
+  --dial-well-bottom: #0e1016;
+  --dial-well-ring: rgba(255, 255, 255, 0.09);
+  --dial-track-soft: rgba(255, 255, 255, 0.05);
+  --dial-blink-active: #92c6e4;
+  --dial-blink-track: rgba(146, 198, 228, 0.2);
   --accent-active: #6ee7b7;
   --accent-long: #e6c69c;
   --accent-paused: #f5b961;

@@ -44,6 +44,13 @@ if (fs.existsSync(manifestPath)) {
     }
   }
 
+  if (!xml.includes("android:roundIcon=")) {
+    xml = xml.replace(
+      /android:icon="@mipmap\/ic_launcher"/,
+      `android:icon="@mipmap/ic_launcher"\n        android:roundIcon="@mipmap/ic_launcher_round"`,
+    );
+  }
+
   if (!xml.includes("android:resizeableActivity=")) {
     xml = xml.replace(
       /<activity([^>]*android:name="\.MainActivity")/,
