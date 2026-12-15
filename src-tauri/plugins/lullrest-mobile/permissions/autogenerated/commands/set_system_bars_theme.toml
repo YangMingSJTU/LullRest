@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-set-system-bars-theme"
+description = "Enables the set_system_bars_theme command without any pre-configured scope."
+commands.allow = ["set_system_bars_theme"]
+
+[[permission]]
+identifier = "deny-set-system-bars-theme"
+description = "Denies the set_system_bars_theme command without any pre-configured scope."
+commands.deny = ["set_system_bars_theme"]

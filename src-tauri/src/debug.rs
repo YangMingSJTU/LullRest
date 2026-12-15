@@ -177,7 +177,11 @@ impl DebugHub {
 
     pub fn emit_to_main(app: &AppHandle, snap: &DebugSnapshot) {
         if let Some(win) = app.get_webview_window("main") {
-            if win.is_visible().unwrap_or(false) {
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            let should_emit = win.is_visible().unwrap_or(false);
+            #[cfg(any(target_os = "android", target_os = "ios"))]
+            let should_emit = true;
+            if should_emit {
                 let _ = win.emit(EVENT_DEBUG_CHANGED, snap);
             }
         }

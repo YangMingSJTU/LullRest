@@ -2,11 +2,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
-use crate::state::{AppConfig, TodayStats};
+use crate::state::{AppConfig, RuntimeState, TodayStats};
 use crate::system;
 
 const CONFIG_FILE: &str = "config.json";
 const STATS_FILE: &str = "stats.json";
+const RUNTIME_FILE: &str = "runtime_state.json";
 
 fn data_dir(app: &AppHandle) -> Option<PathBuf> {
     let dir = app.path().app_data_dir().ok()?;
@@ -70,6 +71,24 @@ pub fn save_stats(app: &AppHandle, stats: &TodayStats) {
     };
     let path = dir.join(STATS_FILE);
     if let Ok(json) = serde_json::to_string_pretty(stats) {
+        write_atomic(&path, &json);
+    }
+}
+
+#[allow(dead_code)]
+pub fn load_runtime_state(app: &AppHandle) -> Option<RuntimeState> {
+    data_dir(app)
+        .map(|d| d.join(RUNTIME_FILE))
+        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|raw| serde_json::from_str::<RuntimeState>(&raw).ok())
+}
+
+pub fn save_runtime_state(app: &AppHandle, state: &RuntimeState) {
+    let Some(dir) = data_dir(app) else {
+        return;
+    };
+    let path = dir.join(RUNTIME_FILE);
+    if let Ok(json) = serde_json::to_string_pretty(state) {
         write_atomic(&path, &json);
     }
 }

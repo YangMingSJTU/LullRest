@@ -15,6 +15,7 @@ export interface Messages {
   statusActive: string;
   statusPaused: string;
   statusFullscreenDnd: string;
+  statusSystemDnd: string;
   statusIdlePaused: string;
   monitorsShort: (n: number) => string;
   nextShortBreak: string;
@@ -33,9 +34,9 @@ export interface Messages {
   breathInhaleLong: string;
   breathExhaleLong: string;
   skipBtn: string;
-  skipGuardHint: string;
+  skipHoldHint: string;
+  skipHolding: string;
   extendOneMin: string;
-  strictModeHint: string;
   // Capsule (strict scientific cadence, no snooze)
   capsuleShortLabel: (sec: number) => string;
   capsuleLongLabel: (sec: number) => string;
@@ -65,12 +66,16 @@ export interface Messages {
   groupReminder: string;
   groupGeneral: string;
   groupShortcuts: string;
+  groupMobileSafeguard: string;
   dimPureBlack: string;
   labelBlinkEnabled: string;
   labelShowCapsule: string;
   labelFullscreenDnd: string;
+  labelSystemDnd: string;
   labelIdleAutoReset: string;
-  labelStrictMode: string;
+  labelScreenOffReset: string;
+  labelMobileOverlay: string;
+  descMobileOverlay: string;
   labelSoundEnabled: string;
   soundTestBtn: string;
   labelAutostart: string;
@@ -79,9 +84,42 @@ export interface Messages {
   optSystem: string;
   optLight: string;
   optDark: string;
+  // Mobile permissions & onboarding
+  permBannerTitle: string;
+  permBannerNotif: string;
+  permBannerBattery: string;
+  permBannerOverlay: string;
+  permBannerFix: string;
+  permNotif: string;
+  permOverlay: string;
+  permBattery: string;
+  permReady: string;
+  permGrant: string;
+  onbStepLabel: (step: number, total: number) => string;
+  onbWelcomeTitle: string;
+  onbWelcomeSubtitle: string;
+  onbBlinkNote: string;
+  onbShortNote: string;
+  onbLongNote: string;
+  onbNextBtn: string;
+  onbPermsTitle: string;
+  onbPermsSubtitle: string;
+  onbRequiredTag: string;
+  onbReadyProgress: (ready: number, total: number) => string;
+  onbPermNotifTitle: string;
+  onbPermNotifDesc: string;
+  onbPermBatteryTitle: string;
+  onbPermBatteryDesc: string;
+  onbPermOverlayTitle: string;
+  onbPermOverlayDesc: string;
+  onbBackBtn: string;
+  onbStartBtn: string;
+  onbRemainingHint: (n: number) => string;
+  onbAllReadyHint: string;
   // Shortcuts (max 3 keys, customizable pause)
   shortcutPause: string;
   shortcutEsc: string;
+  shortcutEscBadge: string;
   shortcutRecordPrompt: string;
   shortcutNeedMod: string;
   shortcutTooMany: string;
@@ -130,6 +168,7 @@ const zh: Messages = {
   statusActive: "守护中",
   statusPaused: "已暂停",
   statusFullscreenDnd: "全屏免打扰",
+  statusSystemDnd: "系统勿扰",
   statusIdlePaused: "离开暂停",
   monitorsShort: (n) => `${n} 屏同步`,
   nextShortBreak: "护眼短休",
@@ -147,9 +186,9 @@ const zh: Messages = {
   breathInhaleLong: "深吸气 · 舒展双肩",
   breathExhaleLong: "轻呼气 · 起身走动",
   skipBtn: "跳过",
-  skipGuardHint: "保护中",
+  skipHoldHint: "长按跳过",
+  skipHolding: "继续按住…",
   extendOneMin: "+1m",
-  strictModeHint: "严格模式",
   capsuleShortLabel: (sec) => `${sec}s 后短休`,
   capsuleLongLabel: (sec) => `${sec}s 后长休`,
   capsuleRestNow: "立即休息",
@@ -174,12 +213,16 @@ const zh: Messages = {
   groupReminder: "护眼与防打扰",
   groupGeneral: "通用",
   groupShortcuts: "快捷键",
+  groupMobileSafeguard: "后台运行保障",
   dimPureBlack: "纯黑",
   labelBlinkEnabled: "眨眼暗角提示",
   labelShowCapsule: "休息前预告胶囊",
   labelFullscreenDnd: "全屏自动免打扰",
+  labelSystemDnd: "跟随系统勿扰模式",
   labelIdleAutoReset: "离开自动暂停重置",
-  labelStrictMode: "严格模式（禁止跳过）",
+  labelScreenOffReset: "息屏自动暂停重置",
+  labelMobileOverlay: "跨应用悬浮暗幕",
+  descMobileOverlay: "在其他应用上方呈现轻息边缘暗角与暗幕",
   labelSoundEnabled: "结束轻提示音",
   soundTestBtn: "试听",
   labelAutostart: "开机自动启动",
@@ -188,8 +231,40 @@ const zh: Messages = {
   optSystem: "跟随系统",
   optLight: "浅色",
   optDark: "深色",
+  permBannerTitle: "待开启后台保障以准时提醒",
+  permBannerNotif: "通知权限被关闭，实时胶囊与休息提醒将无法送达",
+  permBannerBattery: "未加入后台防清理白名单，切后台后计时易被系统中断",
+  permBannerOverlay: "悬浮窗权限已关闭，离开应用后无法呈现边缘暗幕",
+  permBannerFix: "前往开启",
+  permNotif: "通知提醒权限",
+  permOverlay: "悬浮窗显示权限",
+  permBattery: "忽略电池优化（防杀后台）",
+  permReady: "已开启",
+  permGrant: "去授权",
+  onbStepLabel: (step, total) => `${step} / ${total}`,
+  onbWelcomeTitle: "像呼吸一样自然的护眼节律",
+  onbWelcomeSubtitle: "柔和暗幕与科学节律在后台安静守护，无震动打扰，也不堆叠无用通知。",
+  onbBlinkNote: "每 3 分钟 · 边缘轻暗唤眨眼（永不发通知）",
+  onbShortNote: "每 20 分钟 · 远眺放松 20 秒",
+  onbLongNote: "每 60 分钟 · 起身舒展 5 分钟",
+  onbNextBtn: "继续设置权限",
+  onbPermsTitle: "开启 3 项核心权限即可出发",
+  onbPermsSubtitle: "缺一不可：用于灵动胶囊倒计时、后台稳态计时以及跨应用轻柔暗幕。",
+  onbRequiredTag: "必选",
+  onbReadyProgress: (ready, total) => `已就绪 ${ready} / ${total}`,
+  onbPermNotifTitle: "通知与实时胶囊",
+  onbPermNotifDesc: "仅保留 1 枚原地刷新的倒计时胶囊；短休/长休提醒到期自动销毁，眨眼绝不发通知。",
+  onbPermBatteryTitle: "后台防清理（忽略电池优化）",
+  onbPermBatteryDesc: "防止切出应用或后台驻留期间被系统挂起，确保每轮 20 分钟护眼准时抵达。",
+  onbPermOverlayTitle: "跨应用显示（悬浮暗幕）",
+  onbPermOverlayDesc: "在其他应用上方呈现轻柔边缘微暗与休息暗幕；眨眼与预告全触控透传，不打断操作。",
+  onbBackBtn: "上一步",
+  onbStartBtn: "开始护眼守护",
+  onbRemainingHint: (n) => `还差 ${n} 项必选权限，全部开启后即可开始`,
+  onbAllReadyHint: "3 项权限已全部就绪，可以开启今日守护",
   shortcutPause: "暂停 / 继续",
   shortcutEsc: "退出休息",
+  shortcutEscBadge: "长按 Esc 1.5s",
   shortcutRecordPrompt: "按下快捷键（最多3键）…",
   shortcutNeedMod: "需包含修饰键（Ctrl / Alt / Shift）",
   shortcutTooMany: "最多支持 3 个按键",
@@ -236,6 +311,7 @@ const en: Messages = {
   statusActive: "Active",
   statusPaused: "Paused",
   statusFullscreenDnd: "Fullscreen DND",
+  statusSystemDnd: "Do Not Disturb",
   statusIdlePaused: "Idle Paused",
   monitorsShort: (n) => `${n} displays`,
   nextShortBreak: "Eye Break",
@@ -253,9 +329,9 @@ const en: Messages = {
   breathInhaleLong: "Breathe in · Roll shoulders",
   breathExhaleLong: "Breathe out · Step away",
   skipBtn: "Skip",
-  skipGuardHint: "Guard",
+  skipHoldHint: "Hold to skip",
+  skipHolding: "Keep holding…",
   extendOneMin: "+1m",
-  strictModeHint: "Strict mode",
   capsuleShortLabel: (sec) => `${sec}s · Eye break`,
   capsuleLongLabel: (sec) => `${sec}s · Long break`,
   capsuleRestNow: "Rest now",
@@ -280,12 +356,16 @@ const en: Messages = {
   groupReminder: "Care & Focus",
   groupGeneral: "General",
   groupShortcuts: "Shortcuts",
+  groupMobileSafeguard: "Background Reliability",
   dimPureBlack: "Pure Black",
   labelBlinkEnabled: "Blink vignette cue",
   labelShowCapsule: "Pre-break capsule",
   labelFullscreenDnd: "Fullscreen auto-pause",
+  labelSystemDnd: "Sync system Do Not Disturb",
   labelIdleAutoReset: "Auto-reset when away",
-  labelStrictMode: "Strict mode (no skip)",
+  labelScreenOffReset: "Auto-reset when screen off",
+  labelMobileOverlay: "Cross-app dimming overlay",
+  descMobileOverlay: "Render subtle edge vignette & rest veil over other apps",
   labelSoundEnabled: "Soft end chime",
   soundTestBtn: "Test",
   labelAutostart: "Launch at startup",
@@ -294,8 +374,40 @@ const en: Messages = {
   optSystem: "System",
   optLight: "Light",
   optDark: "Dark",
+  permBannerTitle: "Grant background permissions for timely breaks",
+  permBannerNotif: "Notifications disabled — live capsule and break alerts cannot appear",
+  permBannerBattery: "Battery optimization active — background timers may be suspended",
+  permBannerOverlay: "Display over apps disabled — cross-app dimming veil cannot show",
+  permBannerFix: "Setup",
+  permNotif: "Notifications",
+  permOverlay: "Display over other apps",
+  permBattery: "Ignore battery optimization",
+  permReady: "Ready",
+  permGrant: "Enable",
+  onbStepLabel: (step, total) => `${step} / ${total}`,
+  onbWelcomeTitle: "Eye care as natural as breathing",
+  onbWelcomeSubtitle: "Gentle veils and science-backed cadence work quietly in the background — zero vibration, zero notification clutter.",
+  onbBlinkNote: "Every 3 min · Subtle blink vignette (never notifies)",
+  onbShortNote: "Every 20 min · Look 20 ft away for 20s",
+  onbLongNote: "Every 60 min · Stand and stretch for 5 min",
+  onbNextBtn: "Continue to Permissions",
+  onbPermsTitle: "Enable 3 essential permissions",
+  onbPermsSubtitle: "All 3 are required for live countdown capsules, reliable background timers, and cross-app dimming veils.",
+  onbRequiredTag: "Required",
+  onbReadyProgress: (ready, total) => `${ready} / ${total} Ready`,
+  onbPermNotifTitle: "Notifications & Live Capsule",
+  onbPermNotifDesc: "Keeps a single in-place countdown capsule; break alerts auto-dismiss after finishing, and blink cues never notify.",
+  onbPermBatteryTitle: "Background Protection (Battery)",
+  onbPermBatteryDesc: "Prevents the system from suspending timers in the background so every 20-minute break arrives on time.",
+  onbPermOverlayTitle: "Display Over Other Apps",
+  onbPermOverlayDesc: "Renders gentle edge cues and break veils over other apps; blink and preview touches pass straight through.",
+  onbBackBtn: "Back",
+  onbStartBtn: "Start Eye Care",
+  onbRemainingHint: (n) => `${n} required permission${n > 1 ? "s" : ""} remaining to continue`,
+  onbAllReadyHint: "All required permissions ready — let's begin",
   shortcutPause: "Pause / Resume",
   shortcutEsc: "Dismiss break",
+  shortcutEscBadge: "Hold Esc 1.5s",
   shortcutRecordPrompt: "Press keys (max 3)…",
   shortcutNeedMod: "Include a modifier (Ctrl / Alt / Shift)",
   shortcutTooMany: "Maximum 3 keys allowed",

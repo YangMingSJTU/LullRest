@@ -1,5 +1,5 @@
 //! Cross-platform system sensors: user idle duration, fullscreen DND detection,
-//! local date key, and lightweight single-instance coordination.
+//! local date/time formatting, external URL allowlist, and desktop single-instance coordination.
 
 #[cfg(target_os = "windows")]
 mod imp {
@@ -53,7 +53,6 @@ mod imp {
             F: Fn() + Send + 'static,
         {
             std::thread::spawn(move || {
-                // Move whole `self` into the thread so `SingleInstanceGuard: Send` applies
                 let guard = self;
                 let event = guard.wake_event;
                 if event.is_null() {
@@ -71,8 +70,6 @@ mod imp {
         }
     }
 
-    /// Acquires the single-instance lock. If another instance is already running,
-    /// signals it to open its main window and returns `None`.
     pub fn acquire_single_instance() -> Option<SingleInstanceGuard> {
         unsafe {
             let mutex_name = to_wide_null(INSTANCE_MUTEX_NAME);
@@ -95,7 +92,6 @@ mod imp {
                 return None;
             }
 
-            // Auto-reset event: each signal wakes the primary instance once
             let event_name = to_wide_null(WAKE_EVENT_NAME);
             let wake_event = CreateEventW(std::ptr::null(), 0, 0, event_name.as_ptr());
             Some(SingleInstanceGuard {
@@ -158,9 +154,6 @@ mod imp {
         }
     }
 
-    /// Detects true fullscreen apps (exclusive D3D games, presentation mode, borderless fullscreen,
-    /// F11 / video fullscreen) without false positives from Windows Focus Assist, desktop/taskbar,
-    /// maximized windows, or LullRest's own overlays.
     pub fn is_fullscreen_or_dnd_active() -> bool {
         unsafe {
             let mut state: i32 = 0;
@@ -175,7 +168,6 @@ mod imp {
                 return false;
             }
 
-            // Never treat LullRest's own windows as fullscreen DND
             let mut fg_pid: u32 = 0;
             GetWindowThreadProcessId(hwnd, &mut fg_pid);
             if fg_pid == std::process::id() {
@@ -239,7 +231,6 @@ mod imp {
                 return true;
             }
 
-            // Fallback desktop access check: Winlogon secure desktop denies switch access while locked.
             const DESKTOP_SWITCHDESKTOP: u32 = 0x0100;
             let hdesk = OpenInputDesktop(0, 0, DESKTOP_SWITCHDESKTOP);
             if !hdesk.is_null() {
@@ -267,7 +258,8 @@ mod imp {
         }
     }
 
-    pub fn foreground_window_info() -> (String, String) {
+    #[allow(dead_code)]
+pub fn foreground_window_info() -> (String, String) {
         unsafe {
             let hwnd = GetForegroundWindow();
             if hwnd.is_null() {
@@ -310,26 +302,6 @@ mod imp {
             Ok(())
         } else {
             Err(format!("Failed to open directory (code {})", ret as isize))
-        }
-    }
-
-    pub fn open_url(url: &str) -> Result<(), String> {
-        let op = to_wide_null("open");
-        let target = to_wide_null(url);
-        let ret = unsafe {
-            ShellExecuteW(
-                std::ptr::null_mut(),
-                op.as_ptr(),
-                target.as_ptr(),
-                std::ptr::null(),
-                std::ptr::null(),
-                SW_SHOWNORMAL,
-            )
-        };
-        if (ret as isize) > 32 {
-            Ok(())
-        } else {
-            Err(format!("Failed to open URL (code {})", ret as isize))
         }
     }
 }
@@ -471,7 +443,8 @@ mod imp {
         "00:00:00".to_string()
     }
 
-    pub fn foreground_window_info() -> (String, String) {
+    #[allow(dead_code)]
+pub fn foreground_window_info() -> (String, String) {
         (String::new(), String::new())
     }
 
@@ -482,17 +455,10 @@ mod imp {
             .map(|_| ())
             .map_err(|e| e.to_string())
     }
-
-    pub fn open_url(url: &str) -> Result<(), String> {
-        std::process::Command::new("open")
-            .arg(url)
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| e.to_string())
-    }
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+#[allow(dead_code)]
+#[cfg(all(unix, not(target_os = "macos")))]
 mod imp {
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -525,28 +491,42 @@ mod imp {
     pub fn local_date_key() -> String {
         let secs = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_secs())
+            .map(|d| d.as_secs() as libc::time_t)
             .unwrap_or(0);
+        unsafe {
+            let mut tm: libc::tm = std::mem::zeroed();
+            if !libc::localtime_r(&secs, &mut tm).is_null() {
+                return format!(
+                    "{:04}-{:02}-{:02}",
+                    tm.tm_year + 1900,
+                    tm.tm_mon + 1,
+                    tm.tm_mday
+                );
+            }
+        }
         format!("day-{}", secs / 86_400)
     }
 
     pub fn local_time_hms() -> String {
         let secs = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_secs() % 86_400)
+            .map(|d| d.as_secs() as libc::time_t)
             .unwrap_or(0);
-        format!(
-            "{:02}:{:02}:{:02}",
-            secs / 3600,
-            (secs % 3600) / 60,
-            secs % 60
-        )
+        unsafe {
+            let mut tm: libc::tm = std::mem::zeroed();
+            if !libc::localtime_r(&secs, &mut tm).is_null() {
+                return format!("{:02}:{:02}:{:02}", tm.tm_hour, tm.tm_min, tm.tm_sec);
+            }
+        }
+        "00:00:00".to_string()
     }
 
-    pub fn foreground_window_info() -> (String, String) {
+    #[allow(dead_code)]
+pub fn foreground_window_info() -> (String, String) {
         (String::new(), String::new())
     }
 
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub fn open_directory(path: &std::path::Path) -> Result<(), String> {
         std::process::Command::new("xdg-open")
             .arg(path)
@@ -555,29 +535,31 @@ mod imp {
             .map_err(|e| e.to_string())
     }
 
-    pub fn open_url(url: &str) -> Result<(), String> {
-        std::process::Command::new("xdg-open")
-            .arg(url)
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| e.to_string())
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    pub fn open_directory(_path: &std::path::Path) -> Result<(), String> {
+        Err("Opening data directory is not supported on mobile".to_string())
     }
 }
 
+#[allow(dead_code)]
 pub use imp::SingleInstanceGuard;
 
+#[allow(dead_code)]
 pub fn acquire_single_instance() -> Option<SingleInstanceGuard> {
     imp::acquire_single_instance()
 }
 
+#[allow(dead_code)]
 pub fn idle_seconds() -> u32 {
     imp::idle_seconds()
 }
 
+#[allow(dead_code)]
 pub fn is_fullscreen_or_dnd_active() -> bool {
     imp::is_fullscreen_or_dnd_active()
 }
 
+#[allow(dead_code)]
 pub fn is_screen_locked() -> bool {
     imp::is_screen_locked()
 }
@@ -590,6 +572,7 @@ pub fn local_time_hms() -> String {
     imp::local_time_hms()
 }
 
+#[allow(dead_code)]
 pub fn foreground_window_info() -> (String, String) {
     imp::foreground_window_info()
 }
@@ -599,7 +582,14 @@ pub fn open_directory(path: &std::path::Path) -> Result<(), String> {
     imp::open_directory(path)
 }
 
-fn is_allowed_external_url(url: &str) -> bool {
+pub fn now_epoch_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+pub fn is_allowed_external_url(url: &str) -> bool {
     const ALLOWED_REPO: &str = "https://github.com/YangMingSJTU/LullRest";
     const ALLOWED_SCIENTIFIC_URLS: &[&str] = &[
         "https://pubmed.ncbi.nlm.nih.gov/8426634/",
@@ -610,13 +600,6 @@ fn is_allowed_external_url(url: &str) -> bool {
     url == ALLOWED_REPO
         || url.starts_with("https://github.com/YangMingSJTU/LullRest/")
         || ALLOWED_SCIENTIFIC_URLS.contains(&url)
-}
-
-pub fn open_external_url(url: &str) -> Result<(), String> {
-    if !is_allowed_external_url(url) {
-        return Err("URL not allowed".to_string());
-    }
-    imp::open_url(url)
 }
 
 #[cfg(test)]

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "轻息 · LullRest",
+        "url": "index.html"
+      }
+    ]
+  },
+  "bundle": {
+    "android": {
+      "minSdkVersion": 28
+    }
+  }
+}

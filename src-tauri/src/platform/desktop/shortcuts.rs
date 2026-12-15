@@ -1,10 +1,10 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 use crate::scheduler::AppScheduler;
-use crate::state::{default_pause_shortcut, lock_or_recover, BreakKind};
+use crate::state::{default_pause_shortcut, lock_or_recover, BreakKind, EVENT_ESC_HOLD};
 
 static ESCAPE_REGISTERED: AtomicBool = AtomicBool::new(false);
 static DEBUG_HOTKEYS_ENABLED: AtomicBool = AtomicBool::new(false);
@@ -173,6 +173,16 @@ pub fn register_pause_shortcut(app: &AppHandle, spec: &str) -> Result<String, St
 }
 
 pub fn handle_shortcut_event(app: &AppHandle, shortcut: &Shortcut, state: ShortcutState) {
+    if shortcut.mods.is_empty() && shortcut.key == Code::Escape {
+        let held = state == ShortcutState::Pressed;
+        for (label, win) in app.webview_windows() {
+            if label.starts_with("overlay-") {
+                let _ = win.emit(EVENT_ESC_HOLD, held);
+            }
+        }
+        return;
+    }
+
     if state != ShortcutState::Pressed {
         return;
     }
@@ -184,11 +194,6 @@ pub fn handle_shortcut_event(app: &AppHandle, shortcut: &Shortcut, state: Shortc
             Some(s) => s,
             None => return,
         };
-
-        if shortcut.mods.is_empty() && shortcut.key == Code::Escape {
-            scheduler.skip_rest(&app_handle, false);
-            return;
-        }
 
         let is_pause_hotkey = *lock_or_recover(&ACTIVE_PAUSE_SHORTCUT) == Some(shortcut);
         if is_pause_hotkey {
@@ -263,5 +268,10 @@ pub fn set_escape_hotkey(app: &AppHandle, enable: bool) {
         }
     } else if ESCAPE_REGISTERED.swap(false, Ordering::SeqCst) {
         let _ = gs.unregister(esc);
+        for (label, win) in app.webview_windows() {
+            if label.starts_with("overlay-") {
+                let _ = win.emit(EVENT_ESC_HOLD, false);
+            }
+        }
     }
 }

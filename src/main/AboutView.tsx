@@ -146,7 +146,7 @@ export function AboutView({
   ];
 
   return (
-    <main className="relative z-10 flex flex-1 flex-col items-center justify-center overflow-y-auto px-7 pt-1 pb-5">
+    <main className="relative z-10 flex flex-1 flex-col items-center justify-start overflow-y-auto px-4 pt-3 pb-6 md:justify-center md:px-7 md:pt-1 md:pb-5">
       <div className="flex w-full max-w-[468px] flex-col items-center gap-3.5">
         {/* 1. Centered Brand Identity */}
         <div className="flex flex-col items-center text-center">

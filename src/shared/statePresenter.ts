@@ -36,7 +36,10 @@ export function presentAppState(snapshot: AppSnapshot, t: Messages): PresentedSt
   const isLongNext = nextBreakKind === "long";
 
   const isFrozen =
-    status === "paused" || status === "fullscreenDnd" || status === "idlePaused";
+    status === "paused" ||
+    status === "fullscreenDnd" ||
+    status === "systemDnd" ||
+    status === "idlePaused";
 
   const statusTone: StatusTone = isFrozen
     ? "paused"
@@ -49,9 +52,11 @@ export function presentAppState(snapshot: AppSnapshot, t: Messages): PresentedSt
       ? t.statusPaused
       : status === "fullscreenDnd"
         ? t.statusFullscreenDnd
-        : status === "idlePaused"
-          ? t.statusIdlePaused
-          : t.statusActive;
+        : status === "systemDnd"
+          ? t.statusSystemDnd
+          : status === "idlePaused"
+            ? t.statusIdlePaused
+            : t.statusActive;
 
   // Authoritative status dot color: Active is ALWAYS emerald green; frozen/suppressed is amber
   const statusDotColor =
@@ -81,6 +86,8 @@ export function presentAppState(snapshot: AppSnapshot, t: Messages): PresentedSt
     trayTitle = t.statusPaused;
   } else if (status === "fullscreenDnd") {
     trayTitle = t.statusFullscreenDnd;
+  } else if (status === "systemDnd") {
+    trayTitle = t.statusSystemDnd;
   } else if (status === "idlePaused") {
     trayTitle = t.statusIdlePaused;
     trayProgressFrac = 1;

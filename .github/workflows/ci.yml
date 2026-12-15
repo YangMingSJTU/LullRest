@@ -7,7 +7,7 @@ on:
     branches: ["main"]
 
 jobs:
-  check:
+  check-desktop:
     strategy:
       fail-fast: false
       matrix:
@@ -35,8 +35,63 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Type-check & build frontend
+      - name: Type-check & build desktop frontend
         run: npm run build
 
-      - name: Check Rust backend
+      - name: Check Rust desktop backend
         run: cargo check --manifest-path src-tauri/Cargo.toml
+
+      - name: Run Rust unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+  check-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install Rust toolchain & Android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Type-check & build mobile frontend
+        env:
+          TAURI_ENV_PLATFORM: android
+        run: npm run build
+
+      - name: Resolve Android NDK & initialize Tauri Android project
+        run: |
+          NDK_DIR="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}"
+          if [ -z "$NDK_DIR" ] && [ -d "$ANDROID_HOME/ndk" ]; then
+            NDK_DIR=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -n 1)
+          fi
+          echo "NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          if [ ! -d "src-tauri/gen/android" ]; then
+            npx tauri android init
+          fi
+          node scripts/configure-android.mjs
+
+      - name: Build Android debug APK (verifies Rust cross-compile + Kotlin plugin)
+        run: npx tauri android build --apk --target aarch64 --debug

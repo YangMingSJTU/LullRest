@@ -4,6 +4,8 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
 const host = process.env.TAURI_DEV_HOST;
+const platform = process.env.TAURI_ENV_PLATFORM ?? "";
+const isMobileBuild = platform === "android" || platform === "ios";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -25,12 +27,16 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
-      input: {
-        main: resolve(__dirname, "index.html"),
-        overlay: resolve(__dirname, "overlay.html"),
-        capsule: resolve(__dirname, "capsule.html"),
-        trayMenu: resolve(__dirname, "tray-menu.html"),
-      },
+      input: isMobileBuild
+        ? {
+            main: resolve(__dirname, "index.html"),
+          }
+        : {
+            main: resolve(__dirname, "index.html"),
+            overlay: resolve(__dirname, "overlay.html"),
+            capsule: resolve(__dirname, "capsule.html"),
+            trayMenu: resolve(__dirname, "tray-menu.html"),
+          },
     },
   },
 });

@@ -4,7 +4,7 @@ import { Check, Copy, Eye, FastForward, FolderOpen, LogOut, Trash2 } from "lucid
 
 import { SectionLabel, SettingsCard } from "../main/components";
 import { ResolvedLang } from "../shared/i18n";
-import { AppSnapshot, formatMmSs } from "../shared/types";
+import { AppSnapshot, formatMmSs, PlatformCapabilities } from "../shared/types";
 import { formatTransitionReason, getDebugMessages } from "./i18n";
 import { DebugSnapshot } from "./types";
 
@@ -36,12 +36,14 @@ function KeyValueRow({
 export function DebugView({
   snapshot,
   debug,
+  capabilities,
   lang,
   onClearLogs,
   onExit,
 }: {
   snapshot: AppSnapshot;
   debug: DebugSnapshot;
+  capabilities: PlatformCapabilities;
   lang: ResolvedLang;
   onClearLogs: (next: DebugSnapshot) => void;
   onExit: () => void;
@@ -88,10 +90,10 @@ export function DebugView({
       : fgDisplay;
 
   return (
-    <main className="relative z-10 flex flex-1 flex-col items-center justify-start overflow-y-auto px-6 pt-1 pb-4">
+    <main className="relative z-10 flex flex-1 flex-col items-center justify-start overflow-y-auto px-4 pt-2 pb-5 md:px-6 md:pt-1 md:pb-4">
       <div className="flex w-full max-w-[660px] flex-col gap-3">
         {/* 1. Quick Action Strip */}
-        <div className="grid grid-cols-4 gap-2">
+        <div className={`grid gap-2 ${capabilities.isMobile ? "grid-cols-3" : "grid-cols-2 md:grid-cols-4"}`}>
           <button
             type="button"
             onClick={handleFastForwardBreak}
@@ -110,14 +112,16 @@ export function DebugView({
             <span>{dm.fastForwardBlink}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={handleOpenDataDir}
-            className="lull-card flex items-center justify-center gap-1.5 rounded-[11px] px-3 py-2 text-[12px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--btn-ghost-hover)] active:scale-[0.985]"
-          >
-            <FolderOpen size={13} strokeWidth={1.9} className="text-[var(--text-secondary)]" />
-            <span>{dm.openDataDir}</span>
-          </button>
+          {!capabilities.isMobile && (
+            <button
+              type="button"
+              onClick={handleOpenDataDir}
+              className="lull-card flex items-center justify-center gap-1.5 rounded-[11px] px-3 py-2 text-[12px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--btn-ghost-hover)] active:scale-[0.985]"
+            >
+              <FolderOpen size={13} strokeWidth={1.9} className="text-[var(--text-secondary)]" />
+              <span>{dm.openDataDir}</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -130,7 +134,7 @@ export function DebugView({
         </div>
 
         {/* 2. Streamlined Two-Column Inspector */}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <div>
             <SectionLabel text={dm.runtimeTitle} />
             <SettingsCard>
@@ -169,20 +173,22 @@ export function DebugView({
           </div>
         </div>
 
-        {/* 3. Runtime Debug Hotkeys Bar */}
-        <SettingsCard>
-          <div className="flex items-center justify-between gap-3 px-3.5 py-2">
-            <span className="text-[11.5px] font-medium text-[var(--text-secondary)]">
-              {dm.hotkeysTitle}
-            </span>
-            <div className="flex items-center gap-2">
-              <kbd className="rounded border border-[var(--card-border)] bg-[var(--btn-ghost-hover)] px-1.5 py-[1px] font-mono text-[10.5px] text-[var(--text-primary)]">
-                {debug.debugHotkeyHint}
-              </kbd>
-              <span className="text-[10.5px] text-[var(--text-tertiary)]">{dm.hotkeyLegend}</span>
+        {/* 3. Runtime Debug Hotkeys Bar (Desktop only) */}
+        {capabilities.supportsGlobalShortcuts && (
+          <SettingsCard>
+            <div className="flex items-center justify-between gap-3 px-3.5 py-2">
+              <span className="text-[11.5px] font-medium text-[var(--text-secondary)]">
+                {dm.hotkeysTitle}
+              </span>
+              <div className="flex items-center gap-2">
+                <kbd className="rounded border border-[var(--card-border)] bg-[var(--btn-ghost-hover)] px-1.5 py-[1px] font-mono text-[10.5px] text-[var(--text-primary)]">
+                  {debug.debugHotkeyHint}
+                </kbd>
+                <span className="text-[10.5px] text-[var(--text-tertiary)]">{dm.hotkeyLegend}</span>
+              </div>
             </div>
-          </div>
-        </SettingsCard>
+          </SettingsCard>
+        )}
 
         {/* 4. Transition Ring Log */}
         <div>

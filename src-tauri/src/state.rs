@@ -12,7 +12,7 @@ pub const SCIENTIFIC_LONG_EVERY_N_SHORT: u32 = 3;
 pub const SCIENTIFIC_LONG_DURATION_SEC: u32 = 300; // 5 minutes
 pub const SCIENTIFIC_PREVIEW_DURATION_SEC: u32 = 15;
 pub const SCIENTIFIC_SNOOZE_DURATION_MIN: u32 = 5;
-pub const SCIENTIFIC_GUARD_SECONDS: u32 = 2;
+pub const SCIENTIFIC_GUARD_SECONDS: u32 = 0;
 
 pub const LOCK_SHORT_RESET_SEC: u32 = 60; // 1 min screen lock / screensaver -> reset 20m eye timer
 pub const LOCK_LONG_RESET_SEC: u32 = 300; // 5 min screen lock / screensaver -> also reset 60m cycle
@@ -23,7 +23,7 @@ pub const FULLSCREEN_EXIT_BUFFER_SEC: u32 = 30; // 30s grace buffer after leavin
 pub const WAKE_SHORT_RESET_SEC: u32 = 60; // 1 min system sleep -> reset 20m eye timer
 pub const WAKE_LONG_RESET_SEC: u32 = 300; // 5 min system sleep -> also reset 60m cycle
 
-/// Recover cleanly from a poisoned mutex instead of panicking the whole desktop app.
+/// Recover cleanly from a poisoned mutex instead of panicking the whole application.
 pub fn lock_or_recover<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     match mutex.lock() {
         Ok(guard) => guard,
@@ -44,6 +44,7 @@ pub enum SuppressReason {
     None,
     Idle,
     Fullscreen,
+    SystemDnd,
 }
 
 /// Authoritative top-level status derived directly from the global FSM.
@@ -53,6 +54,7 @@ pub enum GlobalStatus {
     Active,
     Paused,
     FullscreenDnd,
+    SystemDnd,
     IdlePaused,
     Preview,
     Resting,
@@ -127,6 +129,7 @@ pub struct AppConfig {
     pub long_break_duration_sec: u32,
     pub preview_duration_sec: u32,
     pub snooze_duration_min: u32,
+    // Legacy compatibility field; unified 1.5s hold-to-skip replaces strict locking across all platforms.
     pub strict_mode: bool,
     pub guard_seconds: u32,
     pub sound_enabled: bool,
@@ -139,6 +142,10 @@ pub struct AppConfig {
     pub language: String,
     pub theme: String,
     pub pause_shortcut: String,
+    // Mobile extensions (safe defaults when absent in desktop configs)
+    pub mobile_overlay_enabled: bool,
+    pub system_dnd_sync: bool,
+    pub onboarding_completed: bool,
 }
 
 impl Default for AppConfig {
@@ -164,6 +171,9 @@ impl Default for AppConfig {
             language: "system".to_string(),
             theme: "system".to_string(),
             pause_shortcut: default_pause_shortcut(),
+            mobile_overlay_enabled: cfg!(target_os = "android"),
+            system_dnd_sync: true,
+            onboarding_completed: !cfg!(any(target_os = "android", target_os = "ios")),
         }
     }
 }
@@ -178,6 +188,7 @@ impl AppConfig {
         self.long_break_duration_sec = SCIENTIFIC_LONG_DURATION_SEC;
         self.preview_duration_sec = SCIENTIFIC_PREVIEW_DURATION_SEC;
         self.snooze_duration_min = SCIENTIFIC_SNOOZE_DURATION_MIN;
+        self.strict_mode = false;
         self.guard_seconds = SCIENTIFIC_GUARD_SECONDS;
         self.dim_opacity = self.dim_opacity.clamp(0.55, 1.0);
         self.vignette_intensity = self.vignette_intensity.clamp(0.35, 1.0);
@@ -219,6 +230,61 @@ pub struct AppSnapshot {
     pub stats: TodayStats,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlatformCapabilities {
+    pub platform: String,
+    pub is_mobile: bool,
+    pub supports_window_controls: bool,
+    pub supports_multi_window: bool,
+    pub supports_global_shortcuts: bool,
+    pub supports_autostart: bool,
+    pub supports_fullscreen_dnd: bool,
+    pub supports_system_dnd: bool,
+    pub supports_system_overlay: bool,
+    pub supports_live_capsule: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MobilePermissions {
+    pub notifications_granted: bool,
+    pub overlay_granted: bool,
+    pub battery_optimization_ignored: bool,
+    pub sdk_int: u32,
+    pub is_tablet: bool,
+    pub supports_live_capsule: bool,
+    pub safe_top_px: f32,
+    pub safe_bottom_px: f32,
+    pub safe_left_px: f32,
+    pub safe_right_px: f32,
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScheduledReminder {
+    pub trigger_at_epoch_ms: u64,
+    pub kind: BreakKind,
+    pub duration_sec: u32,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RuntimeState {
+    pub date: String,
+    pub next_break_sec: u32,
+    pub next_blink_sec: u32,
+    pub short_cycle_count: u32,
+    pub paused: bool,
+    pub saved_at_epoch_ms: u64,
+}
+
 pub const EVENT_STATE_CHANGED: &str = "lullrest://state";
 pub const EVENT_STATE_TRANSITION: &str = "lullrest://transition";
+#[allow(dead_code)]
 pub const EVENT_NAVIGATE: &str = "lullrest://navigate";
+#[allow(dead_code)]
+pub const EVENT_ESC_HOLD: &str = "lullrest://esc-hold";
+#[allow(dead_code)]
+pub const EVENT_PERMISSIONS_CHANGED: &str = "lullrest://permissions-changed";

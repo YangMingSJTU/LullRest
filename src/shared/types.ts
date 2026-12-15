@@ -1,10 +1,11 @@
 export type BreakKind = "short" | "long";
-export type SuppressReason = "none" | "idle" | "fullscreen";
+export type SuppressReason = "none" | "idle" | "fullscreen" | "systemDnd";
 
 export type GlobalStatus =
   | "active"
   | "paused"
   | "fullscreenDnd"
+  | "systemDnd"
   | "idlePaused"
   | "preview"
   | "resting";
@@ -62,6 +63,9 @@ export interface AppConfig {
   language: "system" | "zh" | "en";
   theme: "system" | "light" | "dark";
   pauseShortcut: string;
+  mobileOverlayEnabled?: boolean;
+  systemDndSync?: boolean;
+  onboardingCompleted?: boolean;
 }
 
 export interface TodayStats {
@@ -91,9 +95,37 @@ export interface AppSnapshot {
   stats: TodayStats;
 }
 
+export interface PlatformCapabilities {
+  platform: "windows" | "macos" | "linux" | "android" | "ios";
+  isMobile: boolean;
+  supportsWindowControls: boolean;
+  supportsMultiWindow: boolean;
+  supportsGlobalShortcuts: boolean;
+  supportsAutostart: boolean;
+  supportsFullscreenDnd: boolean;
+  supportsSystemDnd: boolean;
+  supportsSystemOverlay: boolean;
+  supportsLiveCapsule: boolean;
+}
+
+export interface MobilePermissions {
+  notificationsGranted: boolean;
+  overlayGranted: boolean;
+  batteryOptimizationIgnored: boolean;
+  sdkInt: number;
+  isTablet: boolean;
+  supportsLiveCapsule: boolean;
+  safeTopPx?: number;
+  safeBottomPx?: number;
+  safeLeftPx?: number;
+  safeRightPx?: number;
+}
+
 export const EVENT_STATE_CHANGED = "lullrest://state";
 export const EVENT_STATE_TRANSITION = "lullrest://transition";
 export const EVENT_NAVIGATE = "lullrest://navigate";
+export const EVENT_ESC_HOLD = "lullrest://esc-hold";
+export const EVENT_PERMISSIONS_CHANGED = "lullrest://permissions-changed";
 
 export function formatMmSs(sec: number): string {
   const safe = Math.max(0, Math.floor(sec));

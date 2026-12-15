@@ -1,18 +1,16 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 use crate::debug::DebugHub;
 use crate::fsm::{FsmCore, StateEvent, TransitionEffects};
-use crate::overlay;
-use crate::shortcuts;
+use crate::platform;
 use crate::state::{
-    lock_or_recover, AppConfig, AppSnapshot, BreakKind, Phase, TodayStats, EVENT_STATE_CHANGED,
-    EVENT_STATE_TRANSITION, WAKE_SHORT_RESET_SEC,
+    lock_or_recover, AppConfig, AppSnapshot, BreakKind, RuntimeState, ScheduledReminder,
+    TodayStats, WAKE_SHORT_RESET_SEC,
 };
 use crate::store;
 use crate::system;
-use crate::tray;
 
 #[derive(Clone)]
 pub struct AppScheduler {
@@ -20,14 +18,28 @@ pub struct AppScheduler {
 }
 
 impl AppScheduler {
-    pub fn new_with_data(config: AppConfig, stats: TodayStats, monitor_count: usize) -> Self {
+    pub fn new_with_data(
+        config: AppConfig,
+        stats: TodayStats,
+        runtime_state: Option<RuntimeState>,
+        monitor_count: usize,
+    ) -> Self {
+        let mut core = FsmCore::new(config, stats, monitor_count);
+        if let Some(rt) = runtime_state {
+            core.restore_runtime_state(rt, system::now_epoch_ms(), &system::local_date_key());
+        }
         Self {
-            inner: Arc::new(Mutex::new(FsmCore::new(config, stats, monitor_count))),
+            inner: Arc::new(Mutex::new(core)),
         }
     }
 
     pub fn snapshot(&self) -> AppSnapshot {
         lock_or_recover(&self.inner).snapshot()
+    }
+
+    #[allow(dead_code)]
+    pub fn upcoming_reminders(&self, count: usize) -> Vec<ScheduledReminder> {
+        lock_or_recover(&self.inner).compute_upcoming_reminders(system::now_epoch_ms(), count)
     }
 
     pub fn persist_stats(&self, app: &AppHandle) {
@@ -39,6 +51,15 @@ impl AppScheduler {
         store::save_stats(app, &stats);
     }
 
+    pub fn persist_runtime_state(&self, app: &AppHandle) {
+        let rt = {
+            let core = lock_or_recover(&self.inner);
+            core.to_runtime_state(system::now_epoch_ms())
+        };
+        store::save_runtime_state(app, &rt);
+    }
+
+    #[allow(dead_code)]
     pub fn set_monitor_count(&self, app: &AppHandle, count: usize) {
         self.dispatch(app, StateEvent::UpdateMonitorCount(count));
     }
@@ -57,7 +78,7 @@ impl AppScheduler {
 
     fn apply_effects(&self, app: &AppHandle, fx: TransitionEffects, snap: &mut AppSnapshot) {
         if fx.ensure_monitors {
-            let count = overlay::ensure_monitor_windows(app);
+            let count = platform::ensure_monitors(app);
             if count > 0 && count != snap.monitor_count {
                 let mut core = lock_or_recover(&self.inner);
                 core.monitor_count = count;
@@ -71,16 +92,16 @@ impl AppScheduler {
         if fx.persist_stats {
             store::save_stats(app, &snap.stats);
         }
-
-        if let Some(enable) = fx.escape_hotkey {
-            shortcuts::set_escape_hotkey(app, enable);
+        if fx.persist_runtime {
+            let rt = {
+                let core = lock_or_recover(&self.inner);
+                core.to_runtime_state(system::now_epoch_ms())
+            };
+            store::save_runtime_state(app, &rt);
         }
 
-        if fx.sync_windows {
-            overlay::sync_windows_for_phase(app, &snap.phase, snap.config.show_capsule);
-        }
-
-        self.emit_snapshot_targeted(app, snap, fx.sync_windows);
+        platform::apply_effects(app, &fx, snap);
+        platform::emit_snapshot(app, snap, fx.sync_windows);
 
         if let Some(tr) = fx.transition {
             println!(
@@ -90,14 +111,10 @@ impl AppScheduler {
             if let Some(dbg) = app.try_state::<DebugHub>() {
                 dbg.record_transition(app, &tr);
             }
-            if let Some(win) = app.get_webview_window("main") {
-                if win.is_visible().unwrap_or(false) {
-                    let _ = win.emit(EVENT_STATE_TRANSITION, &tr);
-                }
-            }
+            platform::emit_transition(app, &tr);
         }
 
-        tray::refresh_tray_status(app, snap);
+        platform::refresh_status_surface(app, snap);
 
         if let Some(gen) = fx.schedule_blink_finish {
             self.spawn_delayed_event(
@@ -112,28 +129,6 @@ impl AppScheduler {
                 Duration::from_millis(850),
                 StateEvent::FinishDismiss { gen },
             );
-        }
-    }
-
-    /// Push snapshots only to visible or active-phase windows so hidden WebViews stay idle.
-    fn emit_snapshot_targeted(&self, app: &AppHandle, snap: &AppSnapshot, force_aux: bool) {
-        let overlay_active = force_aux || !matches!(snap.phase, Phase::Idle);
-        let capsule_active = force_aux || matches!(snap.phase, Phase::Preview { .. });
-
-        for (label, win) in app.webview_windows() {
-            let should_emit = if label == "main" || label == "tray-menu" {
-                win.is_visible().unwrap_or(false)
-            } else if label.starts_with("overlay-") {
-                overlay_active
-            } else if label.starts_with("capsule-") {
-                capsule_active
-            } else {
-                false
-            };
-
-            if should_emit {
-                let _ = win.emit(EVENT_STATE_CHANGED, snap);
-            }
         }
     }
 
@@ -170,21 +165,21 @@ impl AppScheduler {
                     );
                 }
 
-                // Probe OS sensors outside the FSM mutex lock
-                let idle_sec = system::idle_seconds();
-                let fullscreen_now = system::is_fullscreen_or_dnd_active();
-                let screen_locked = system::is_screen_locked();
+                let debug_enabled = app
+                    .try_state::<DebugHub>()
+                    .map(|d| d.is_enabled())
+                    .unwrap_or(false);
+                let sensors = platform::poll_sensors(&app, debug_enabled);
 
-                if let Some(dbg) = app.try_state::<DebugHub>() {
-                    if dbg.is_enabled() {
-                        let (fg_class, fg_title) = system::foreground_window_info();
+                if debug_enabled {
+                    if let Some(dbg) = app.try_state::<DebugHub>() {
                         dbg.record_sensors(
                             &app,
-                            idle_sec,
-                            fullscreen_now,
-                            screen_locked,
-                            fg_class,
-                            fg_title,
+                            sensors.idle_sec,
+                            sensors.fullscreen_now || sensors.system_dnd,
+                            sensors.screen_locked,
+                            sensors.foreground_class,
+                            sensors.foreground_title,
                         );
                     }
                 }
@@ -193,13 +188,31 @@ impl AppScheduler {
                     &app,
                     StateEvent::Tick {
                         today,
-                        idle_sec,
-                        fullscreen_now,
-                        screen_locked,
+                        idle_sec: sensors.idle_sec,
+                        fullscreen_now: sensors.fullscreen_now,
+                        screen_locked: sensors.screen_locked,
+                        system_dnd: sensors.system_dnd,
                     },
                 );
             }
         });
+    }
+
+    #[allow(dead_code)]
+    pub fn reconcile_elapsed(&self, app: &AppHandle, wall_elapsed_sec: u32, screen_off_sec: u32) {
+        self.dispatch(
+            app,
+            StateEvent::ReconcileElapsed {
+                today: system::local_date_key(),
+                wall_elapsed_sec,
+                screen_off_sec,
+            },
+        );
+    }
+
+    #[allow(dead_code)]
+    pub fn complete_onboarding(&self, app: &AppHandle) {
+        self.dispatch(app, StateEvent::CompleteOnboarding);
     }
 
     pub fn trigger_blink(&self, app: &AppHandle, trial: bool) {
@@ -248,8 +261,9 @@ impl AppScheduler {
         self.dispatch(app, StateEvent::UpdateConfig(new_config));
     }
 
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub fn update_pause_shortcut(&self, app: &AppHandle, spec: String) -> Result<String, String> {
-        let canonical = shortcuts::register_pause_shortcut(app, &spec)?;
+        let canonical = crate::platform::desktop::shortcuts::register_pause_shortcut(app, &spec)?;
         self.dispatch(app, StateEvent::UpdatePauseShortcut(canonical.clone()));
         Ok(canonical)
     }

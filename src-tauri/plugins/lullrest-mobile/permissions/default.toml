@@ -1,0 +1,9 @@
+"$schema" = "schemas/schema.json"
+
+[default]
+description = "Default permissions for LullRest mobile native bridge"
+permissions = [
+  "allow-get-permissions",
+  "allow-request-permission",
+  "allow-set-system-bars-theme",
+]

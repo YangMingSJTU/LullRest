@@ -1,24 +1,47 @@
 mod debug;
 mod fsm;
-mod overlay;
+mod platform;
 mod scheduler;
-mod shortcuts;
 mod state;
 mod store;
 mod system;
-mod tray;
 mod updater;
 
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use std::sync::Mutex;
-use tauri::{AppHandle, Manager, RunEvent, State, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, State};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use tauri::WindowEvent;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+use tauri_plugin_opener::OpenerExt;
 
 use debug::{DebugHub, DebugSnapshot};
 use scheduler::AppScheduler;
-use state::{lock_or_recover, AppConfig, AppSnapshot, BreakKind};
+use state::{AppConfig, AppSnapshot, BreakKind, MobilePermissions, PlatformCapabilities};
 
 static BOOTSTRAPPED: AtomicBool = AtomicBool::new(false);
+
+#[tauri::command]
+fn get_platform_capabilities() -> PlatformCapabilities {
+    platform::capabilities()
+}
+
+#[tauri::command]
+fn get_mobile_permissions(app: AppHandle) -> MobilePermissions {
+    platform::get_permissions(&app)
+}
+
+#[tauri::command]
+fn request_mobile_permission(app: AppHandle, kind: String) -> Result<(), String> {
+    platform::request_permission(&app, kind)
+}
+
+#[tauri::command]
+fn complete_mobile_onboarding(app: AppHandle, scheduler: State<'_, AppScheduler>) {
+    scheduler.complete_onboarding(&app);
+}
 
 #[tauri::command]
 fn get_snapshot(scheduler: State<'_, AppScheduler>) -> AppSnapshot {
@@ -84,11 +107,19 @@ fn reset_timer(app: AppHandle, scheduler: State<'_, AppScheduler>) {
 
 #[tauri::command]
 fn update_pause_shortcut(
-    app: AppHandle,
-    scheduler: State<'_, AppScheduler>,
+    #[allow(unused_variables)] app: AppHandle,
+    #[allow(unused_variables)] scheduler: State<'_, AppScheduler>,
     shortcut: String,
 ) -> Result<String, String> {
-    scheduler.update_pause_shortcut(&app, shortcut)
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        scheduler.update_pause_shortcut(&app, shortcut)
+    }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = shortcut;
+        Err("Global shortcuts are not supported on mobile".to_string())
+    }
 }
 
 #[tauri::command]
@@ -97,43 +128,77 @@ fn update_config(app: AppHandle, scheduler: State<'_, AppScheduler>, config: App
 }
 
 #[tauri::command]
-async fn open_main_page(app: AppHandle, page: Option<String>) -> Result<(), ()> {
-    overlay::open_main_page(&app, page.as_deref().unwrap_or("home"));
+async fn open_main_page(
+    #[allow(unused_variables)] app: AppHandle,
+    #[allow(unused_variables)] page: Option<String>,
+) -> Result<(), ()> {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    platform::desktop::overlay::open_main_page(&app, page.as_deref().unwrap_or("home"));
     Ok(())
 }
 
 #[tauri::command]
 fn take_pending_page() -> Option<String> {
-    overlay::take_pending_main_page()
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        platform::desktop::overlay::take_pending_main_page()
+    }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        None
+    }
 }
 
 #[tauri::command]
-fn hide_tray_menu(app: AppHandle) {
-    overlay::hide_tray_menu(&app);
+fn hide_tray_menu(#[allow(unused_variables)] app: AppHandle) {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    platform::desktop::overlay::hide_tray_menu(&app);
 }
 
 #[tauri::command]
-fn get_autostart_enabled(app: AppHandle) -> bool {
-    app.autolaunch().is_enabled().unwrap_or(false)
+fn get_autostart_enabled(#[allow(unused_variables)] app: AppHandle) -> bool {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        app.autolaunch().is_enabled().unwrap_or(false)
+    }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        false
+    }
 }
 
 #[tauri::command]
-fn set_autostart_enabled(app: AppHandle, enabled: bool) -> Result<bool, String> {
-    let autolaunch = app.autolaunch();
-    let res = if enabled {
-        autolaunch.enable()
-    } else {
-        autolaunch.disable()
-    };
-    res.map_err(|e| e.to_string())?;
-    Ok(autolaunch.is_enabled().unwrap_or(enabled))
+fn set_autostart_enabled(
+    #[allow(unused_variables)] app: AppHandle,
+    enabled: bool,
+) -> Result<bool, String> {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let autolaunch = app.autolaunch();
+        let res = if enabled {
+            autolaunch.enable()
+        } else {
+            autolaunch.disable()
+        };
+        res.map_err(|e| e.to_string())?;
+        Ok(autolaunch.is_enabled().unwrap_or(enabled))
+    }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let _ = enabled;
+        Ok(false)
+    }
 }
 
 #[tauri::command]
 fn quit_app(app: AppHandle, scheduler: State<'_, AppScheduler>) {
     scheduler.persist_stats(&app);
-    tray::ALLOW_EXIT.store(true, Ordering::SeqCst);
-    app.exit(0);
+    scheduler.persist_runtime_state(&app);
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        platform::desktop::tray::ALLOW_EXIT.store(true, Ordering::SeqCst);
+        app.exit(0);
+    }
 }
 
 #[tauri::command]
@@ -142,8 +207,13 @@ fn get_app_version(app: AppHandle) -> String {
 }
 
 #[tauri::command]
-fn open_external_url(url: String) -> Result<(), String> {
-    system::open_external_url(&url)
+fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
+    if !system::is_allowed_external_url(&url) {
+        return Err("URL not allowed".to_string());
+    }
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -163,20 +233,19 @@ fn set_debug_mode(
     debug: State<'_, DebugHub>,
     enabled: bool,
 ) -> DebugSnapshot {
-    shortcuts::set_debug_hotkeys(&app, enabled);
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    platform::desktop::shortcuts::set_debug_hotkeys(&app, enabled);
+
     let mut snap = debug.set_enabled(enabled);
     if enabled {
-        let idle_sec = system::idle_seconds();
-        let fullscreen_now = system::is_fullscreen_or_dnd_active();
-        let screen_locked = system::is_screen_locked();
-        let (fg_class, fg_title) = system::foreground_window_info();
+        let sensors = platform::poll_sensors(&app, true);
         debug.record_sensors(
             &app,
-            idle_sec,
-            fullscreen_now,
-            screen_locked,
-            fg_class,
-            fg_title,
+            sensors.idle_sec,
+            sensors.fullscreen_now || sensors.system_dnd,
+            sensors.screen_locked,
+            sensors.foreground_class,
+            sensors.foreground_title,
         );
         snap = debug.snapshot();
     }
@@ -217,12 +286,21 @@ fn debug_open_data_dir(app: AppHandle, debug: State<'_, DebugHub>) -> Result<(),
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let Some(single_instance) = system::acquire_single_instance() else {
-        return;
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let single_instance_slot = {
+        let Some(single_instance) = system::acquire_single_instance() else {
+            return;
+        };
+        Mutex::new(Some(single_instance))
     };
-    let single_instance_slot = Mutex::new(Some(single_instance));
 
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_lullrest_mobile::init());
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let builder = builder
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
             Some(vec!["--autostart"]),
@@ -230,20 +308,14 @@ pub fn run() {
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
-                    shortcuts::handle_shortcut_event(app, shortcut, event.state());
+                    platform::desktop::shortcuts::handle_shortcut_event(
+                        app,
+                        shortcut,
+                        event.state(),
+                    );
                 })
                 .build(),
         )
-        .setup(|app| {
-            // Keep setup strictly non-blocking: load persisted config & today's stats only.
-            let handle = app.handle();
-            let config = store::load_config(handle);
-            let stats = store::load_today_stats(handle);
-            let scheduler = AppScheduler::new_with_data(config, stats, 1);
-            app.manage(scheduler);
-            app.manage(DebugHub::new());
-            Ok(())
-        })
         .on_window_event(|window, event| match event {
             WindowEvent::CloseRequested { api, .. } => {
                 // Main window destroys itself to free WebView memory; auxiliary windows hide.
@@ -258,12 +330,33 @@ pub fn run() {
             }
             WindowEvent::Focused(false) => {
                 if window.label() == "tray-menu" {
-                    overlay::handle_tray_menu_blur(window);
+                    platform::desktop::overlay::handle_tray_menu_blur(window);
                 }
             }
             _ => {}
+        });
+
+    let app = builder
+        .setup(|app| {
+            // Keep setup strictly non-blocking: load persisted config & today's stats only.
+            let handle = app.handle();
+            let config = store::load_config(handle);
+            let stats = store::load_today_stats(handle);
+            #[cfg(any(target_os = "android", target_os = "ios"))]
+            let runtime_state = store::load_runtime_state(handle);
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            let runtime_state = None;
+
+            let scheduler = AppScheduler::new_with_data(config, stats, runtime_state, 1);
+            app.manage(scheduler);
+            app.manage(DebugHub::new());
+            Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            get_platform_capabilities,
+            get_mobile_permissions,
+            request_mobile_permission,
+            complete_mobile_onboarding,
             get_snapshot,
             trigger_blink,
             trigger_preview,
@@ -296,45 +389,62 @@ pub fn run() {
     app.run(move |app_handle, event| match event {
         RunEvent::Ready => {
             if !BOOTSTRAPPED.swap(true, Ordering::SeqCst) {
-                if let Some(guard) = lock_or_recover(&single_instance_slot).take() {
-                    let wake_handle = app_handle.clone();
-                    guard.spawn_wake_listener(move || {
-                        overlay::open_main_page(&wake_handle, "home");
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                {
+                    if let Some(guard) = state::lock_or_recover(&single_instance_slot).take() {
+                        let wake_handle = app_handle.clone();
+                        guard.spawn_wake_listener(move || {
+                            platform::desktop::overlay::open_main_page(&wake_handle, "home");
+                        });
+                    }
+
+                    let handle = app_handle.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let launched_via_autostart =
+                            std::env::args().any(|arg| arg == "--autostart");
+                        if !launched_via_autostart {
+                            platform::desktop::overlay::open_main_page(&handle, "home");
+                        }
+
+                        let scheduler = handle.state::<AppScheduler>().inner().clone();
+                        let initial_snap = scheduler.snapshot();
+
+                        if let Err(err) = platform::desktop::tray::setup_tray(&handle, &initial_snap)
+                        {
+                            eprintln!("[LullRest] Failed to setup system tray: {}", err);
+                        }
+
+                        platform::desktop::shortcuts::register_default_shortcuts(
+                            &handle,
+                            &initial_snap.config.pause_shortcut,
+                        );
+                        platform::desktop::overlay::ensure_tray_menu_window(&handle);
+
+                        let monitor_count =
+                            platform::desktop::overlay::ensure_monitor_windows(&handle);
+                        println!(
+                            "[LullRest] Multi-monitor overlays initialized ({} monitors).",
+                            monitor_count
+                        );
+                        scheduler.set_monitor_count(&handle, monitor_count);
+                        scheduler.start_ticker(handle.clone());
                     });
                 }
 
-                let handle = app_handle.clone();
-                tauri::async_runtime::spawn(async move {
-                    let launched_via_autostart = std::env::args().any(|arg| arg == "--autostart");
-                    if !launched_via_autostart {
-                        overlay::open_main_page(&handle, "home");
-                    }
-
-                    let scheduler = handle.state::<AppScheduler>().inner().clone();
-                    let initial_snap = scheduler.snapshot();
-
-                    if let Err(err) = tray::setup_tray(&handle, &initial_snap) {
-                        eprintln!("[LullRest] Failed to setup system tray: {}", err);
-                    }
-
-                    shortcuts::register_default_shortcuts(
-                        &handle,
-                        &initial_snap.config.pause_shortcut,
-                    );
-                    overlay::ensure_tray_menu_window(&handle);
-
-                    let monitor_count = overlay::ensure_monitor_windows(&handle);
-                    println!(
-                        "[LullRest] Multi-monitor overlays initialized ({} monitors).",
-                        monitor_count
-                    );
-                    scheduler.set_monitor_count(&handle, monitor_count);
-                    scheduler.start_ticker(handle.clone());
-                });
+                #[cfg(any(target_os = "android", target_os = "ios"))]
+                {
+                    let handle = app_handle.clone();
+                    tauri::async_runtime::spawn(async move {
+                        platform::bootstrap_mobile(&handle);
+                        let scheduler = handle.state::<AppScheduler>().inner().clone();
+                        scheduler.start_ticker(handle.clone());
+                    });
+                }
             }
         }
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         RunEvent::ExitRequested { api, .. } => {
-            if !tray::ALLOW_EXIT.load(Ordering::SeqCst) {
+            if !platform::desktop::tray::ALLOW_EXIT.load(Ordering::SeqCst) {
                 api.prevent_exit();
             }
         }
@@ -344,7 +454,7 @@ pub fn run() {
             ..
         } => {
             if !has_visible_windows {
-                overlay::open_main_page(app_handle, "home");
+                platform::desktop::overlay::open_main_page(app_handle, "home");
             }
         }
         _ => {}

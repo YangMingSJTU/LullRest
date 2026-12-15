@@ -16,6 +16,10 @@ dist-ssr
 # Rust / Tauri
 /src-tauri/target/
 /src-tauri/gen/schemas/
+/src-tauri/gen/android/
+/src-tauri/gen/apple/
+/src-tauri/plugins/*/android/build/
+/src-tauri/plugins/*/android/.tauri/
 **/target/
 *.rs.bk
 

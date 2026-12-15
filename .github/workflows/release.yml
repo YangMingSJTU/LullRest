@@ -90,8 +90,98 @@ jobs:
           path: release-assets/*
           if-no-files-found: error
 
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install Rust toolchain & Android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Configure Android environment
+        run: |
+          NDK_DIR="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}"
+          if [ -z "$NDK_DIR" ] && [ -d "$ANDROID_HOME/ndk" ]; then
+            NDK_DIR=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -n 1)
+          fi
+          echo "NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          if [ ! -d "src-tauri/gen/android" ]; then
+            npx tauri android init
+          fi
+          node scripts/configure-android.mjs
+
+      - name: Build Android arm64 APK
+        run: npx tauri android build --apk --target aarch64
+
+      - name: Sign & stage Android APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir -p release-assets
+          RAW_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n 1)
+          OUT_APK="release-assets/LullRest-Android-arm64.apk"
+
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > release.keystore
+            "$APKSIGNER" sign \
+              --ks release.keystore \
+              --ks-pass "pass:${ANDROID_KEYSTORE_PASSWORD}" \
+              --ks-key-alias "${ANDROID_KEY_ALIAS}" \
+              --key-pass "pass:${ANDROID_KEY_PASSWORD}" \
+              --out "$OUT_APK" \
+              "$RAW_APK"
+          else
+            # Fallback to ephemeral self-signed keystore so APK installs cleanly on Android devices
+            keytool -genkeypair -v -keystore debug-release.keystore \
+              -storepass android -alias lullrest -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=LullRest,O=YangMingSJTU,C=CN"
+            "$APKSIGNER" sign \
+              --ks debug-release.keystore \
+              --ks-pass pass:android \
+              --ks-key-alias lullrest \
+              --key-pass pass:android \
+              --out "$OUT_APK" \
+              "$RAW_APK"
+          fi
+
+      - name: Upload Android artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lullrest-android-arm64
+          path: release-assets/*
+          if-no-files-found: error
+
   publish:
-    needs: build
+    needs: [build, build-android]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -114,6 +204,7 @@ jobs:
             '- **Windows (x64)**：`LullRest-Windows-x64-setup.exe`' \
             '- **macOS (Apple Silicon M1–M4)**：`LullRest-macOS-AppleSilicon.dmg`' \
             '- **macOS (Intel)**：`LullRest-macOS-Intel.dmg`' \
+            '- **Android (arm64 手机 / 平板)**：`LullRest-Android-arm64.apk`' \
             "" \
             '> **macOS 提示“已损坏，无法打开”**：并非文件损坏，而是开源版未配置 Apple 商业签名公证。将 `LullRest.app` 拖入「应用程序」后，在终端执行一次即可正常打开：' \
             '> `xattr -cr /Applications/LullRest.app`' \

@@ -5,7 +5,7 @@ use tauri::image::Image;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager};
 
-use crate::overlay;
+use super::overlay;
 use crate::state::{lock_or_recover, AppSnapshot, BreakKind, GlobalStatus, Phase};
 
 pub static ALLOW_EXIT: AtomicBool = AtomicBool::new(false);
@@ -49,6 +49,13 @@ fn build_tooltip(snap: &AppSnapshot) -> String {
                 "Fullscreen DND".to_string()
             } else {
                 "全屏免打扰".to_string()
+            }
+        }
+        GlobalStatus::SystemDnd => {
+            if en {
+                "Do Not Disturb".to_string()
+            } else {
+                "系统勿扰".to_string()
             }
         }
         GlobalStatus::IdlePaused => {
@@ -114,7 +121,10 @@ fn build_tooltip(snap: &AppSnapshot) -> String {
 
 fn compute_icon_key(snap: &AppSnapshot) -> TrayIconKey {
     match snap.status {
-        GlobalStatus::Paused | GlobalStatus::FullscreenDnd | GlobalStatus::IdlePaused => {
+        GlobalStatus::Paused
+        | GlobalStatus::FullscreenDnd
+        | GlobalStatus::SystemDnd
+        | GlobalStatus::IdlePaused => {
             TrayIconKey::Paused
         }
         GlobalStatus::Preview => TrayIconKey::Preview,
