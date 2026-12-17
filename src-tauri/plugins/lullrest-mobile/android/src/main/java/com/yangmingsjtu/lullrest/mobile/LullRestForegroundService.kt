@@ -38,12 +38,20 @@ class LullRestForegroundService : Service() {
         @Volatile
         private var lastNotifiedElapsedMs: Long = 0L
         @Volatile
+        private var lastNotifiedMinimal: Boolean = false
+        @Volatile
         private var running = false
 
         val renderer: LiveCapsuleRenderer = DefaultLiveCapsuleRenderer()
 
         private fun shouldRefreshNotification(args: LiveCapsuleArgs, nowMs: Long): Boolean {
             if (!running) return true
+            if (args.minimal != lastNotifiedMinimal) return true
+            if (args.minimal) {
+                // Minimal mode is static and never re-posted, so once the user swipes it away
+                // (Android 14+) it stays gone until the mode is toggled.
+                return false
+            }
             if (args.status != lastNotifiedStatus ||
                 args.phaseType != lastNotifiedPhase ||
                 args.breakKind != lastNotifiedKind ||
@@ -74,6 +82,7 @@ class LullRestForegroundService : Service() {
             lastNotifiedBody = args.body
             lastNotifiedRemaining = args.remainingSec
             lastNotifiedElapsedMs = nowMs
+            lastNotifiedMinimal = args.minimal
         }
 
         fun syncCapsule(context: Context, args: LiveCapsuleArgs) {

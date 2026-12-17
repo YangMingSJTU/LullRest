@@ -32,6 +32,7 @@ interface LiveCapsuleRenderer {
 class DefaultLiveCapsuleRenderer : LiveCapsuleRenderer {
     companion object {
         const val CHANNEL_CAPSULE = "lullrest_live_capsule_v1"
+        const val CHANNEL_CAPSULE_MIN = "lullrest_status_minimal_v1"
         const val CHANNEL_BREAK_SOUND = "lullrest_break_alert_sound_v1"
         const val CHANNEL_BREAK_SILENT = "lullrest_break_alert_silent_v1"
 
@@ -55,6 +56,20 @@ class DefaultLiveCapsuleRenderer : LiveCapsuleRenderer {
             vibrationPattern = null
         }
         nm.createNotificationChannel(capsuleChannel)
+
+        // Minimal status channel: collapsed into the silent section of the shade.
+        val minimalChannel = NotificationChannel(
+            CHANNEL_CAPSULE_MIN,
+            "LullRest Minimal Status",
+            NotificationManager.IMPORTANCE_MIN
+        ).apply {
+            description = "Minimal silent notification that keeps reminders running in background"
+            setShowBadge(false)
+            setSound(null, null)
+            enableVibration(false)
+            vibrationPattern = null
+        }
+        nm.createNotificationChannel(minimalChannel)
 
         val chimeUri = Uri.parse(
             "${ContentResolver.SCHEME_ANDROID_RESOURCE}://${context.packageName}/raw/lullrest_chime"
@@ -227,6 +242,9 @@ class DefaultLiveCapsuleRenderer : LiveCapsuleRenderer {
 
     override fun buildOngoingNotification(context: Context, args: LiveCapsuleArgs): Notification {
         ensureChannels(context)
+        if (args.minimal) {
+            return buildMinimalNotification(context, args)
+        }
 
         val togglePi = serviceActionIntent(context, LullRestForegroundService.ACTION_TOGGLE_PAUSE, 11)
         val isDark = isNightMode(context)
@@ -283,6 +301,36 @@ class DefaultLiveCapsuleRenderer : LiveCapsuleRenderer {
             .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .addSkipIfResting(context, args)
+            .build()
+    }
+
+    /** Resting phase exposes a one-tap skip action as an escape hatch when the overlay is unreachable. */
+    private fun NotificationCompat.Builder.addSkipIfResting(
+        context: Context,
+        args: LiveCapsuleArgs
+    ): NotificationCompat.Builder {
+        if (args.phaseType == "resting" && args.skipLabel.isNotBlank()) {
+            addAction(0, args.skipLabel, serviceActionIntent(context, LullRestForegroundService.ACTION_SKIP_REST, 14))
+        }
+        return this
+    }
+
+    private fun buildMinimalNotification(context: Context, args: LiveCapsuleArgs): Notification {
+        // Static, non-ticking, single-line notification: no custom view, no chronometer, never
+        // re-posted. Collapsed into the silent section; swipe-dismissible on Android 14+.
+        return NotificationCompat.Builder(context, CHANNEL_CAPSULE_MIN)
+            .setSmallIcon(R.drawable.ic_stat_lullrest)
+            .setColor(Color.rgb(24, 27, 34))
+            .setContentTitle(args.title)
+            .setContentIntent(launchMainPendingIntent(context))
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setOngoing(false)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setShowWhen(false)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .build()
     }
 

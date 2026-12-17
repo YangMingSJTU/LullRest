@@ -173,6 +173,8 @@ pub fn build_live_capsule_payload(snap: &AppSnapshot) -> LiveCapsulePayload {
         pause_label: if zh { "暂停" } else { "Pause" }.to_string(),
         resume_label: if zh { "继续" } else { "Resume" }.to_string(),
         rest_now_label: if zh { "立即休息" } else { "Rest now" }.to_string(),
+        skip_label: if zh { "跳过本次休息" } else { "Skip break" }.to_string(),
+        minimal: !snap.config.mobile_status_card,
     }
 }
 
@@ -289,6 +291,13 @@ pub fn build_system_overlay_payload(snap: &AppSnapshot) -> SystemOverlayPayload 
         )
     };
 
+    let capsule_text = match (zh, is_long) {
+        (true, true) => format!("{}s 后长休", remaining_sec),
+        (true, false) => format!("{}s 后短休", remaining_sec),
+        (false, true) => format!("{}s · Long break", remaining_sec),
+        (false, false) => format!("{}s · Eye break", remaining_sec),
+    };
+
     SystemOverlayPayload {
         enabled,
         phase_type: phase_type.to_string(),
@@ -308,6 +317,18 @@ pub fn build_system_overlay_payload(snap: &AppSnapshot) -> SystemOverlayPayload 
         skip_hold_text: if zh { "长按跳过" } else { "Hold to skip" }.to_string(),
         skip_holding_text: if zh { "继续按住…" } else { "Keep holding…" }.to_string(),
         skip_trial_text: if zh { "跳过" } else { "Skip" }.to_string(),
+        show_capsule: snap.config.show_capsule,
+        capsule_text,
+        capsule_rest_now_text: if zh { "立即休息" } else { "Rest now" }.to_string(),
+        // The shade "Skip" action only exists on the full status card.
+        skip_hint_text: if !snap.config.mobile_status_card {
+            ""
+        } else if zh {
+            "也可下拉通知栏跳过"
+        } else {
+            "You can also skip from the notification shade"
+        }
+        .to_string(),
     }
 }
 

@@ -2,15 +2,19 @@ package com.yangmingsjtu.lullrest.mobile
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.RadialGradient
+import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.TypedValue
@@ -20,12 +24,14 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
@@ -33,17 +39,25 @@ class DimOverlayController(private val context: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
+    // Full-screen veil window
     private var containerView: OverlayRootView? = null
     private var stageBackdropView: StageBackdropView? = null
-    private var centerPanel: LinearLayout? = null
+    private var panelView: RestPanelLayout? = null
     private var badgeView: TextView? = null
     private var opticalDialView: OpticalDialView? = null
     private var titleView: TextView? = null
     private var subtitleView: TextView? = null
+    private var hintView: TextView? = null
     private var extendBtn: TextView? = null
     private var skipBtnFrame: FrameLayout? = null
     private var skipFillView: View? = null
     private var skipLabelView: TextView? = null
+
+    // Small touchable pre-break capsule window (preview phase only)
+    private var capsuleRoot: FrameLayout? = null
+    private var capsuleRingView: CapsuleRingView? = null
+    private var capsuleTextView: TextView? = null
+    private var capsuleBtnView: TextView? = null
 
     private var currentArgs: SystemOverlayArgs = SystemOverlayArgs()
     private var currentlyInteractive: Boolean? = null
@@ -52,6 +66,11 @@ class DimOverlayController(private val context: Context) {
     private var blinkAnimator: ValueAnimator? = null
     private var holdAnimator: ValueAnimator? = null
     private var holdFraction: Float = 0f
+
+    // Dial geometry in overlay-root coordinates; anchors the ambient orb. Negative = unknown.
+    private var dialCenterX: Float = -1f
+    private var dialCenterY: Float = -1f
+    private var dialSizePx: Int = 0
 
     fun sync(args: SystemOverlayArgs) {
         mainHandler.post {
@@ -87,7 +106,12 @@ class DimOverlayController(private val context: Context) {
         }
 
         updateVisualContent(args, interactive)
+        syncCapsuleWindow(args)
     }
+
+    // ---------------------------------------------------------------------------------------
+    // Full-screen veil window
+    // ---------------------------------------------------------------------------------------
 
     private fun buildLayoutParams(interactive: Boolean): WindowManager.LayoutParams {
         val flags = if (interactive) {
@@ -126,7 +150,7 @@ class DimOverlayController(private val context: Context) {
                 )
             )
 
-            val panel = buildCenterPanel()
+            val panel = buildRestPanel()
             if (interactive) {
                 panel.alpha = 0f
                 panel.animate().alpha(1f).setDuration(320L).start()
@@ -141,7 +165,7 @@ class DimOverlayController(private val context: Context) {
 
             containerView = root
             stageBackdropView = backdrop
-            centerPanel = panel
+            panelView = panel
             currentlyInteractive = interactive
 
             try {
@@ -153,7 +177,7 @@ class DimOverlayController(private val context: Context) {
         } else {
             currentlyInteractive = interactive
             if (interactive) {
-                centerPanel?.apply {
+                panelView?.apply {
                     alpha = 0f
                     animate().alpha(1f).setDuration(320L).start()
                 }
@@ -181,13 +205,7 @@ class DimOverlayController(private val context: Context) {
         )
     }
 
-    private fun buildCenterPanel(): LinearLayout {
-        val panel = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(24f), dp(48f), dp(24f), dp(48f))
-        }
-
+    private fun buildRestPanel(): RestPanelLayout {
         val badge = TextView(context).apply {
             setTextColor(Color.argb(205, 235, 238, 244))
             textSize = 13f
@@ -219,6 +237,13 @@ class DimOverlayController(private val context: Context) {
             gravity = Gravity.CENTER
         }
         subtitleView = subtitle
+
+        val hint = TextView(context).apply {
+            setTextColor(Color.argb(120, 200, 206, 216))
+            textSize = 12f
+            gravity = Gravity.CENTER
+        }
+        hintView = hint
 
         val actionsRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -315,42 +340,26 @@ class DimOverlayController(private val context: Context) {
         actionsRow.addView(View(context), LinearLayout.LayoutParams(dp(12f), 1))
         actionsRow.addView(skipFrame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, btnHeight))
 
-        panel.addView(
-            badge,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(24f) }
-        )
-        panel.addView(
-            dialView,
-            LinearLayout.LayoutParams(dp(236f), dp(236f)).apply { bottomMargin = dp(22f) }
-        )
-        panel.addView(
-            title,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(8f) }
-        )
-        panel.addView(
-            subtitle,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(30f) }
-        )
-        panel.addView(actionsRow)
-
-        return panel
+        return RestPanelLayout(context, badge, dialView, title, subtitle, actionsRow, hint)
     }
 
     private fun updateVisualContent(args: SystemOverlayArgs, interactive: Boolean) {
-        centerPanel?.visibility = if (interactive) View.VISIBLE else View.GONE
+        panelView?.visibility = if (interactive) View.VISIBLE else View.GONE
         badgeView?.text = args.badgeText
         titleView?.text = args.titleText
         subtitleView?.text = args.subtitleText
         extendBtn?.text = args.extendText
+        hintView?.text = args.skipHintText
+
+        // The shade "Skip" action only exists for real (non-trial) rests with notifications allowed.
+        val wantHint = interactive && !args.trial && args.skipHintText.isNotBlank() &&
+            PermissionBridge.areNotificationsGranted(context)
+        panelView?.let { panel ->
+            if (panel.hintWanted != wantHint) {
+                panel.hintWanted = wantHint
+                panel.requestLayout()
+            }
+        }
 
         if (args.trial) {
             skipLabelView?.text = args.skipTrialText
@@ -413,14 +422,40 @@ class DimOverlayController(private val context: Context) {
         blinkFraction = 0f
         holdFraction = 0f
         currentlyInteractive = null
+        removeCapsuleWindow()
         val view = containerView ?: return
         containerView = null
         stageBackdropView = null
         opticalDialView = null
+        panelView = null
+        dialCenterX = -1f
+        dialCenterY = -1f
+        dialSizePx = 0
         try {
             wm.removeViewImmediate(view)
         } catch (_: Throwable) {
         }
+    }
+
+    private fun safeInsetsOf(insets: WindowInsets): Rect {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val i = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            return Rect(i.left, i.top, i.right, i.bottom)
+        }
+        @Suppress("DEPRECATION")
+        val r = Rect(
+            insets.systemWindowInsetLeft,
+            insets.systemWindowInsetTop,
+            insets.systemWindowInsetRight,
+            insets.systemWindowInsetBottom
+        )
+        insets.displayCutout?.let { c ->
+            r.left = max(r.left, c.safeInsetLeft)
+            r.top = max(r.top, c.safeInsetTop)
+            r.right = max(r.right, c.safeInsetRight)
+            r.bottom = max(r.bottom, c.safeInsetBottom)
+        }
+        return r
     }
 
     private inner class OverlayRootView(ctx: Context) : FrameLayout(ctx) {
@@ -432,6 +467,236 @@ class DimOverlayController(private val context: Context) {
                 return true
             }
             return super.dispatchKeyEvent(event)
+        }
+
+        override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+            val safe = safeInsetsOf(insets)
+            panelView?.let { panel ->
+                if (panel.safe != safe) {
+                    panel.safe.set(safe)
+                    panel.requestLayout()
+                }
+            }
+            return super.onApplyWindowInsets(insets)
+        }
+
+        override fun onConfigurationChanged(newConfig: Configuration?) {
+            super.onConfigurationChanged(newConfig)
+            // Rotation mid-hold would leave the fill bar out of sync with the relaid-out button.
+            if (holdAnimator?.isRunning == true) {
+                cancelHoldToSkip()
+            }
+            requestApplyInsets()
+        }
+    }
+
+    /**
+     * Rest panel that adapts to the available area:
+     * - portrait: badge / dial / title / subtitle / actions / hint stacked vertically;
+     * - landscape: dial on the left, text column + actions on the right.
+     * Optional rows (hint → badge → subtitle) are dropped when space is tight, and the dial
+     * shrinks first, so the action buttons always stay on screen.
+     */
+    private inner class RestPanelLayout(
+        ctx: Context,
+        private val badge: View,
+        private val dial: View,
+        private val title: View,
+        private val subtitle: View,
+        private val actions: View,
+        private val hint: View
+    ) : ViewGroup(ctx) {
+        val safe = Rect()
+        var hintWanted = false
+
+        private var landscape = false
+        private var showBadge = true
+        private var showSubtitle = true
+        private var showHint = false
+        private var dialPx = 0
+
+        private val hPad get() = dp(24f)
+        private val vPad get() = dp(16f)
+        private val colGap get() = dp(40f)
+
+        init {
+            addView(badge)
+            addView(dial)
+            addView(title)
+            addView(subtitle)
+            addView(actions)
+            addView(hint)
+        }
+
+        private fun availW(w: Int) = (w - safe.left - safe.right - 2 * hPad).coerceAtLeast(0)
+        private fun availH(h: Int) = (h - safe.top - safe.bottom - 2 * vPad).coerceAtLeast(0)
+
+        private fun measureText(v: View, maxW: Int) {
+            v.measure(
+                MeasureSpec.makeMeasureSpec(maxW.coerceAtLeast(0), MeasureSpec.AT_MOST),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            )
+        }
+
+        private fun measureTexts(maxW: Int) {
+            measureText(badge, maxW)
+            measureText(title, maxW)
+            measureText(subtitle, maxW)
+            measureText(actions, maxW)
+            measureText(hint, maxW)
+        }
+
+        /** Drops the next optional row; returns false when nothing else can be dropped. */
+        private fun dropOptional(): Boolean {
+            when {
+                showHint -> showHint = false
+                showBadge -> showBadge = false
+                showSubtitle -> showSubtitle = false
+                else -> return false
+            }
+            return true
+        }
+
+        /** Title / subtitle / actions / hint stack (shared by both orientations). */
+        private fun lowerStackHeight(): Int {
+            var hgt = title.measuredHeight
+            if (showSubtitle) hgt += dp(8f) + subtitle.measuredHeight
+            hgt += dp(24f) + actions.measuredHeight
+            if (showHint) hgt += dp(14f) + hint.measuredHeight
+            return hgt
+        }
+
+        private fun portraitHeightWithoutDial(): Int {
+            var hgt = dp(20f) + lowerStackHeight()
+            if (showBadge) hgt += badge.measuredHeight + dp(20f)
+            return hgt
+        }
+
+        private fun landscapeColumnHeight(): Int {
+            var hgt = lowerStackHeight()
+            if (showBadge) hgt += badge.measuredHeight + dp(16f)
+            return hgt
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val w = MeasureSpec.getSize(widthMeasureSpec)
+            val h = MeasureSpec.getSize(heightMeasureSpec)
+            val aw = availW(w)
+            val ah = availH(h)
+            val maxDial = dp(236f)
+            val minDial = dp(112f)
+
+            landscape = aw > ah
+            showBadge = true
+            showSubtitle = true
+            showHint = hintWanted
+
+            if (landscape) {
+                dialPx = minOf(maxDial, ah, (aw * 0.42f).toInt()).coerceAtLeast(minDial)
+                val colW = (aw - dialPx - colGap).coerceAtLeast(dp(160f))
+                measureTexts(colW)
+                while (landscapeColumnHeight() > ah && dropOptional()) {
+                    // keep dropping optional rows until the column fits
+                }
+            } else {
+                measureTexts(aw)
+                val comfortableDial = dp(150f)
+                while (ah - portraitHeightWithoutDial() < comfortableDial && dropOptional()) {
+                    // keep dropping optional rows until the dial has comfortable room
+                }
+                dialPx = minOf(maxDial, aw, ah - portraitHeightWithoutDial()).coerceAtLeast(minDial)
+            }
+
+            dial.measure(
+                MeasureSpec.makeMeasureSpec(dialPx, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(dialPx, MeasureSpec.EXACTLY)
+            )
+            setMeasuredDimension(w, h)
+        }
+
+        private fun place(v: View, x: Int, y: Int) {
+            v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
+        }
+
+        private fun hide(v: View) {
+            v.layout(0, 0, 0, 0)
+        }
+
+        /** Center when it fits; otherwise bottom-align so the action buttons stay visible. */
+        private fun stackTop(areaTop: Int, areaH: Int, total: Int): Int {
+            return if (total <= areaH) areaTop + (areaH - total) / 2 else areaTop + areaH - total
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val w = r - l
+            val h = b - t
+            val areaL = safe.left + hPad
+            val areaT = safe.top + vPad
+            val aw = availW(w)
+            val ah = availH(h)
+
+            if (landscape) {
+                var colContentW = max(title.measuredWidth, actions.measuredWidth)
+                if (showBadge) colContentW = max(colContentW, badge.measuredWidth)
+                if (showSubtitle) colContentW = max(colContentW, subtitle.measuredWidth)
+                if (showHint) colContentW = max(colContentW, hint.measuredWidth)
+
+                val blockW = dialPx + colGap + colContentW
+                val startX = areaL + ((aw - blockW) / 2).coerceAtLeast(0)
+                val dialTop = areaT + (ah - dialPx) / 2
+                dial.layout(startX, dialTop, startX + dialPx, dialTop + dialPx)
+
+                val textX = startX + dialPx + colGap
+                var y = stackTop(areaT, ah, landscapeColumnHeight())
+                if (showBadge) {
+                    place(badge, textX, y)
+                    y += badge.measuredHeight + dp(16f)
+                } else {
+                    hide(badge)
+                }
+                layoutLowerStack(y) { textX }
+            } else {
+                val cx = areaL + aw / 2
+                var y = stackTop(areaT, ah, portraitHeightWithoutDial() + dialPx)
+                if (showBadge) {
+                    place(badge, cx - badge.measuredWidth / 2, y)
+                    y += badge.measuredHeight + dp(20f)
+                } else {
+                    hide(badge)
+                }
+                dial.layout(cx - dialPx / 2, y, cx + dialPx / 2, y + dialPx)
+                y += dialPx + dp(20f)
+                layoutLowerStack(y) { v -> cx - v.measuredWidth / 2 }
+            }
+
+            dialCenterX = (dial.left + dial.right) / 2f
+            dialCenterY = (dial.top + dial.bottom) / 2f
+            dialSizePx = dialPx
+            stageBackdropView?.invalidate()
+        }
+
+        private inline fun layoutLowerStack(startY: Int, xOf: (View) -> Int): Int {
+            var y = startY
+            place(title, xOf(title), y)
+            y += title.measuredHeight
+            if (showSubtitle) {
+                y += dp(8f)
+                place(subtitle, xOf(subtitle), y)
+                y += subtitle.measuredHeight
+            } else {
+                hide(subtitle)
+            }
+            y += dp(24f)
+            place(actions, xOf(actions), y)
+            y += actions.measuredHeight
+            if (showHint) {
+                y += dp(14f)
+                place(hint, xOf(hint), y)
+                y += hint.measuredHeight
+            } else {
+                hide(hint)
+            }
+            return y
         }
     }
 
@@ -456,14 +721,18 @@ class DimOverlayController(private val context: Context) {
                     veilPaint.color = Color.BLACK
                     canvas.drawRect(0f, 0f, w, h, veilPaint)
                 } else {
+                    // Anchor the glow on the dial so it follows the landscape two-column layout.
+                    val anchorX = if (dialCenterX >= 0f) dialCenterX else w / 2f
+                    val anchorY = if (dialCenterY >= 0f) dialCenterY else h * 0.45f
+
                     val alphaCenter = (opacity * 242f).toInt().coerceIn(0, 255)
                     val alphaEdge = (opacity * 255f).toInt().coerceIn(0, 255)
                     val centerCol = if (isLong) Color.argb(alphaCenter, 22, 19, 16) else Color.argb(alphaCenter, 16, 18, 24)
                     val midCol = if (isLong) Color.argb(alphaEdge, 10, 9, 8) else Color.argb(alphaEdge, 7, 8, 12)
-                    val radius = (min(w, h) * 0.9f).coerceAtLeast(1f)
+                    val radius = (max(w, h) * 0.75f).coerceAtLeast(1f)
                     veilPaint.shader = RadialGradient(
-                        w / 2f,
-                        h * 0.44f,
+                        anchorX,
+                        anchorY,
                         radius,
                         intArrayOf(centerCol, midCol, Color.argb(alphaEdge, 0, 0, 0)),
                         floatArrayOf(0f, 0.65f, 1f),
@@ -472,17 +741,21 @@ class DimOverlayController(private val context: Context) {
                     canvas.drawRect(0f, 0f, w, h, veilPaint)
 
                     // Subtle breathing ambient orb
-                    val orbRadius = dpF(210f)
+                    val orbRadius = if (dialSizePx > 0) {
+                        (dialSizePx * 0.9f).coerceAtLeast(dpF(110f))
+                    } else {
+                        dpF(210f)
+                    }
                     val orbColor = if (isLong) Color.argb(24, 236, 204, 162) else Color.argb(22, 196, 212, 236)
                     orbPaint.shader = RadialGradient(
-                        w / 2f,
-                        h * 0.45f,
+                        anchorX,
+                        anchorY,
                         orbRadius,
                         intArrayOf(orbColor, Color.TRANSPARENT),
                         floatArrayOf(0f, 1f),
                         Shader.TileMode.CLAMP
                     )
-                    canvas.drawCircle(w / 2f, h * 0.45f, orbRadius, orbPaint)
+                    canvas.drawCircle(anchorX, anchorY, orbRadius, orbPaint)
                 }
             } else {
                 val edgeAlphaFrac = when (args.phaseType) {
@@ -547,11 +820,13 @@ class DimOverlayController(private val context: Context) {
             val isLong = args.breakKind == "long"
             val cx = w / 2f
             val cy = h / 2f
-            val dialR = (min(w, h) / 2f) - dpF(12f)
+            // Scale factor relative to the original 236dp design so smaller dials stay balanced.
+            val scale = (min(w, h) / dpF(236f)).coerceIn(0.45f, 1f)
+            val dialR = (min(w, h) / 2f) - dpF(12f) * scale
 
             // Subtle outer halo ring
             ripplePaint.color = Color.argb(18, 255, 255, 255)
-            canvas.drawCircle(cx, cy, dialR + dpF(8f), ripplePaint)
+            canvas.drawCircle(cx, cy, dialR + dpF(8f) * scale, ripplePaint)
 
             val totalTicks = 60
             val total = args.totalSec.coerceAtLeast(1)
@@ -564,8 +839,8 @@ class DimOverlayController(private val context: Context) {
                 Color.argb(232, 240, 244, 250)
             }
             val trackColor = Color.argb(30, 255, 255, 255)
-            val tickLen = dpF(10f)
-            tickPaint.strokeWidth = dpF(2.1f)
+            val tickLen = dpF(10f) * scale
+            tickPaint.strokeWidth = dpF(2.1f) * max(scale, 0.7f)
 
             for (i in 0 until totalTicks) {
                 val angle = Math.toRadians((i * 6.0) - 90.0)
@@ -589,7 +864,7 @@ class DimOverlayController(private val context: Context) {
                 canvas.drawCircle(
                     cx + cos(tipAngle).toFloat() * tipR,
                     cy + sin(tipAngle).toFloat() * tipR,
-                    dpF(3.2f),
+                    dpF(3.2f) * max(scale, 0.7f),
                     dotPaint
                 )
             }
@@ -598,12 +873,160 @@ class DimOverlayController(private val context: Context) {
             val secs = (args.remainingSec.coerceAtLeast(0)) % 60
             val mmss = String.format("%02d:%02d", mins, secs)
 
-            timerPaint.textSize = dpF(48f)
-            val timerBaseline = cy - ((timerPaint.descent() + timerPaint.ascent()) / 2f) - dpF(8f)
+            timerPaint.textSize = dpF(48f) * scale
+            val timerBaseline = cy - ((timerPaint.descent() + timerPaint.ascent()) / 2f) - dpF(8f) * scale
             canvas.drawText(mmss, cx, timerBaseline, timerPaint)
 
-            breathPaint.textSize = dpF(12.5f)
-            canvas.drawText(args.breathText, cx, timerBaseline + dpF(28f), breathPaint)
+            breathPaint.textSize = max(dpF(12.5f) * scale, dpF(10f))
+            canvas.drawText(args.breathText, cx, timerBaseline + dpF(28f) * scale, breathPaint)
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Pre-break capsule window (preview phase, other apps in foreground)
+    // ---------------------------------------------------------------------------------------
+
+    private fun syncCapsuleWindow(args: SystemOverlayArgs) {
+        val want = args.phaseType == "preview" && args.showCapsule && args.capsuleText.isNotBlank()
+        if (!want) {
+            removeCapsuleWindow()
+            return
+        }
+        if (capsuleRoot == null) {
+            attachCapsuleWindow()
+        }
+        capsuleTextView?.text = args.capsuleText
+        capsuleBtnView?.text = args.capsuleRestNowText
+        capsuleRingView?.invalidate()
+    }
+
+    private fun statusBarHeightPx(): Int {
+        val id = context.resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (id > 0) context.resources.getDimensionPixelSize(id) else dp(24f)
+    }
+
+    private fun attachCapsuleWindow() {
+        val isLong = currentArgs.breakKind == "long"
+        val strokePx = dpF(0.9f).toInt().coerceAtLeast(1)
+
+        val pill = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10f), dp(6f), dp(6f), dp(6f))
+            background = GradientDrawable().apply {
+                cornerRadius = dpF(999f)
+                setColor(Color.argb(236, 20, 22, 28))
+                setStroke(strokePx, Color.argb(40, 255, 255, 255))
+            }
+        }
+
+        val ring = CapsuleRingView(context, isLong)
+        val text = TextView(context).apply {
+            setTextColor(Color.argb(236, 242, 245, 250))
+            textSize = 13f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            fontFeatureSettings = "tnum"
+            setSingleLine(true)
+        }
+        val btn = TextView(context).apply {
+            setTextColor(Color.argb(242, 246, 247, 250))
+            textSize = 13f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            gravity = Gravity.CENTER
+            setSingleLine(true)
+            setPadding(dp(14f), 0, dp(14f), 0)
+            background = GradientDrawable().apply {
+                cornerRadius = dpF(999f)
+                setColor(Color.argb(34, 255, 255, 255))
+                setStroke(strokePx, Color.argb(46, 255, 255, 255))
+            }
+            setOnClickListener {
+                LullRestMobilePlugin.emitEvent("previewRestNow")
+            }
+        }
+
+        pill.addView(ring, LinearLayout.LayoutParams(dp(20f), dp(20f)))
+        pill.addView(
+            text,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                leftMargin = dp(8f)
+                rightMargin = dp(10f)
+            }
+        )
+        pill.addView(btn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32f)))
+
+        val root = FrameLayout(context)
+        root.addView(
+            pill,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+
+        // Small, touchable but non-focusable window: touches outside pass through to the app below.
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = statusBarHeightPx() + dp(10f)
+        }
+
+        try {
+            wm.addView(root, lp)
+            capsuleRoot = root
+            capsuleRingView = ring
+            capsuleTextView = text
+            capsuleBtnView = btn
+            root.alpha = 0f
+            root.animate().alpha(1f).setDuration(240L).start()
+        } catch (_: Throwable) {
+            capsuleRoot = null
+        }
+    }
+
+    private fun removeCapsuleWindow() {
+        val view = capsuleRoot ?: return
+        capsuleRoot = null
+        capsuleRingView = null
+        capsuleTextView = null
+        capsuleBtnView = null
+        try {
+            wm.removeViewImmediate(view)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private inner class CapsuleRingView(ctx: Context, private val isLong: Boolean) : View(ctx) {
+        private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dpF(2f)
+            color = Color.argb(40, 255, 255, 255)
+        }
+        private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dpF(2f)
+            strokeCap = Paint.Cap.ROUND
+        }
+        private val oval = RectF()
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val args = currentArgs
+            val inset = dpF(2f)
+            oval.set(inset, inset, width - inset, height - inset)
+            canvas.drawOval(oval, trackPaint)
+            val frac = (args.remainingSec.toFloat() / args.totalSec.coerceAtLeast(1)).coerceIn(0f, 1f)
+            arcPaint.color = if (isLong) Color.rgb(230, 198, 156) else Color.rgb(238, 242, 248)
+            canvas.drawArc(oval, -90f, 360f * frac, false, arcPaint)
         }
     }
 }

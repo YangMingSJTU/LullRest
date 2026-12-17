@@ -76,6 +76,8 @@ export interface Messages {
   labelScreenOffReset: string;
   labelMobileOverlay: string;
   descMobileOverlay: string;
+  labelMobileStatusCard: string;
+  descMobileStatusCard: string;
   labelSoundEnabled: string;
   soundTestBtn: string;
   labelAutostart: string;
@@ -226,6 +228,8 @@ const zh: Messages = {
   labelScreenOffReset: "息屏自动暂停重置",
   labelMobileOverlay: "跨应用悬浮暗幕",
   descMobileOverlay: "在其他应用上方呈现轻息边缘暗角与暗幕",
+  labelMobileStatusCard: "通知栏状态卡片",
+  descMobileStatusCard: "关闭后仅保留一条折叠的静默通知（Android 14+ 可直接划掉），后台提醒不受影响",
   labelSoundEnabled: "结束轻提示音",
   soundTestBtn: "试听",
   labelAutostart: "开机自动启动",
@@ -372,6 +376,8 @@ const en: Messages = {
   labelScreenOffReset: "Auto-reset when screen off",
   labelMobileOverlay: "Cross-app dimming overlay",
   descMobileOverlay: "Render subtle edge vignette & rest veil over other apps",
+  labelMobileStatusCard: "Notification status card",
+  descMobileStatusCard: "When off, only a collapsed silent notification remains (swipe away on Android 14+); reminders keep working",
   labelSoundEnabled: "Soft end chime",
   soundTestBtn: "Test",
   labelAutostart: "Launch at startup",

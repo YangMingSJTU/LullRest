@@ -289,6 +289,20 @@ export function SettingsView({
                 />
               </div>
             )}
+            {capabilities.isMobile && capabilities.platform === "android" && (
+              <div className="flex min-h-[56px] items-center justify-between gap-3 px-4 py-2.5 md:min-h-[50px] md:py-2">
+                <div className="min-w-0">
+                  <div className="text-[14.5px] md:text-[13px]">{t.labelMobileStatusCard}</div>
+                  <div className="mt-0.5 text-[12px] text-[var(--text-tertiary)] md:text-[11px]">
+                    {t.descMobileStatusCard}
+                  </div>
+                </div>
+                <SwitchControl
+                  checked={config.mobileStatusCard ?? true}
+                  onChange={(v) => onPatchConfig({ mobileStatusCard: v })}
+                />
+              </div>
+            )}
             {capabilities.supportsFullscreenDnd && (
               <ToggleRow
                 label={t.labelFullscreenDnd}

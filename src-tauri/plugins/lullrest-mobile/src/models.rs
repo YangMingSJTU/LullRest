@@ -17,6 +17,8 @@ pub enum NativeMobileEvent {
     },
     TogglePause,
     TriggerRestNow,
+    /// Pre-break capsule "Rest now" tapped on the native overlay; honors the preview's kind/trial.
+    PreviewRestNow,
     ExtendRest {
         #[serde(rename = "extraSec")]
         extra_sec: u32,
@@ -41,6 +43,9 @@ pub struct LiveCapsulePayload {
     pub pause_label: String,
     pub resume_label: String,
     pub rest_now_label: String,
+    pub skip_label: String,
+    /// When true, render a minimized, silent notification (no status bar icon) instead of the full card.
+    pub minimal: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -64,6 +69,10 @@ pub struct SystemOverlayPayload {
     pub skip_hold_text: String,
     pub skip_holding_text: String,
     pub skip_trial_text: String,
+    pub show_capsule: bool,
+    pub capsule_text: String,
+    pub capsule_rest_now_text: String,
+    pub skip_hint_text: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

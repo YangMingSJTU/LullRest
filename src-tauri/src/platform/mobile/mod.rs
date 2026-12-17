@@ -117,6 +117,12 @@ fn handle_native_event(app: &AppHandle, event: NativeMobileEvent) {
             let snap = scheduler.snapshot();
             scheduler.trigger_rest_now(app, snap.next_break_kind, false);
         }
+        NativeMobileEvent::PreviewRestNow => {
+            let snap = scheduler.snapshot();
+            if let Phase::Preview { kind, trial, .. } = snap.phase {
+                scheduler.trigger_rest_now(app, kind, trial);
+            }
+        }
         NativeMobileEvent::ExtendRest { extra_sec } => {
             scheduler.extend_rest(app, extra_sec);
         }

@@ -144,6 +144,8 @@ pub struct AppConfig {
     pub pause_shortcut: String,
     // Mobile extensions (safe defaults when absent in desktop configs)
     pub mobile_overlay_enabled: bool,
+    /// Android: full ongoing status card (true) vs. minimized silent foreground notification (false).
+    pub mobile_status_card: bool,
     pub system_dnd_sync: bool,
     pub onboarding_completed: bool,
 }
@@ -172,6 +174,7 @@ impl Default for AppConfig {
             theme: "system".to_string(),
             pause_shortcut: default_pause_shortcut(),
             mobile_overlay_enabled: cfg!(target_os = "android"),
+            mobile_status_card: true,
             system_dnd_sync: true,
             onboarding_completed: !cfg!(any(target_os = "android", target_os = "ios")),
         }

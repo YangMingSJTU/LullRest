@@ -64,6 +64,7 @@ export interface AppConfig {
   theme: "system" | "light" | "dark";
   pauseShortcut: string;
   mobileOverlayEnabled?: boolean;
+  mobileStatusCard?: boolean;
   systemDndSync?: boolean;
   onboardingCompleted?: boolean;
 }
