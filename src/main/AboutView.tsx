@@ -48,7 +48,7 @@ export function AboutView({
   debugEnabled: boolean;
   onUnlockDebug: () => void;
 }) {
-  const [version, setVersion] = useState("0.2.2");
+  const [version, setVersion] = useState("0.2.3");
   const [updateState, setUpdateState] = useState<UpdateState>({ kind: "idle" });
   const tapCountRef = useRef(0);
   const lastTapMsRef = useRef(0);
