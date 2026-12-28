@@ -34,6 +34,8 @@ class LiveCapsuleArgs {
     var resumeLabel: String = "Resume"
     var restNowLabel: String = "Rest now"
     var skipLabel: String = "Skip break"
+    var postponeLabel: String = ""
+    var restNowAction: Boolean = false
     var minimal: Boolean = false
 }
 
@@ -57,9 +59,11 @@ class SystemOverlayArgs {
     var skipHoldText: String = "Hold to skip"
     var skipHoldingText: String = "Keep holding…"
     var skipTrialText: String = "Skip"
+    var skipHoldMs: Int = 1500
     var showCapsule: Boolean = true
     var capsuleText: String = ""
     var capsuleRestNowText: String = "Rest now"
+    var capsulePostponeText: String = ""
     var skipHintText: String = ""
 }
 

@@ -12,7 +12,7 @@ use crate::debug::{DebugHub, EVENT_DEBUG_CHANGED};
 use crate::scheduler::AppScheduler;
 use crate::state::{lock_or_recover, Phase, EVENT_NAVIGATE, EVENT_STATE_CHANGED};
 
-const CAPSULE_LOGICAL_WIDTH: f64 = 332.0;
+const CAPSULE_LOGICAL_WIDTH: f64 = 380.0;
 const CAPSULE_LOGICAL_HEIGHT: f64 = 84.0;
 const CAPSULE_BOTTOM_MARGIN_LOGICAL: f64 = 64.0;
 
@@ -589,9 +589,27 @@ fn collect_prefixed_windows(app: &AppHandle, prefix: &str) -> Vec<(usize, Webvie
     list
 }
 
-pub fn sync_windows_for_phase(app: &AppHandle, phase: &Phase, show_capsule: bool) {
+/// Shows / hides the per-monitor overlay and capsule windows for the current phase.
+/// `postponed` keeps the capsule visible (countdown + "Rest now") while a postponed break is pending.
+pub fn sync_windows_for_phase(
+    app: &AppHandle,
+    phase: &Phase,
+    show_capsule: bool,
+    postponed: bool,
+) {
     let overlays = collect_prefixed_windows(app, "overlay-");
     let capsules = collect_prefixed_windows(app, "capsule-");
+    let show_postponed_capsule = show_capsule && postponed;
+    let sync_postponed_capsules = |capsules: Vec<(usize, WebviewWindow)>| {
+        for (_, win) in capsules {
+            if show_postponed_capsule {
+                let _ = win.set_ignore_cursor_events(false);
+                platform::show_no_activate(&win);
+            } else {
+                let _ = win.hide();
+            }
+        }
+    };
 
     match phase {
         Phase::Idle => {
@@ -600,14 +618,10 @@ pub fn sync_windows_for_phase(app: &AppHandle, phase: &Phase, show_capsule: bool
                 platform::set_no_activate(&win, true);
                 let _ = win.hide();
             }
-            for (_, win) in capsules {
-                let _ = win.hide();
-            }
+            sync_postponed_capsules(capsules);
         }
         Phase::Blink { .. } => {
-            for (_, win) in capsules {
-                let _ = win.hide();
-            }
+            sync_postponed_capsules(capsules);
             for (_, win) in overlays {
                 let _ = win.set_ignore_cursor_events(true);
                 platform::show_no_activate(&win);

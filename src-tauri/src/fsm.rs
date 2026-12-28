@@ -3,10 +3,11 @@
 //! explicit `TransitionEffects` for the central dispatcher to apply.
 
 use crate::state::{
-    AppConfig, AppSnapshot, BreakKind, GlobalStatus, Phase, RuntimeState, ScheduledReminder,
-    StateTransition, SuppressReason, TodayStats, FULLSCREEN_EXIT_BUFFER_SEC,
+    AppConfig, AppSnapshot, BreakKind, GlobalStatus, Phase, PostponeInfo, RuntimeState,
+    ScheduledReminder, StateTransition, SuppressReason, TodayStats, FULLSCREEN_EXIT_BUFFER_SEC,
     FULLSCREEN_IDLE_FALLBACK_SEC, IDLE_FREEZE_SEC, IDLE_NATURAL_RESET_SEC, LOCK_LONG_RESET_SEC,
-    LOCK_SHORT_RESET_SEC, WAKE_LONG_RESET_SEC, WAKE_SHORT_RESET_SEC,
+    LOCK_SHORT_RESET_SEC, POSTPONE_LONG_SEC, POSTPONE_SHORT_SEC, SKIP_HOLD_TIERS_MS,
+    WAKE_LONG_RESET_SEC, WAKE_SHORT_RESET_SEC,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,6 +93,8 @@ impl MachineState {
                 remaining_sec,
                 total_sec,
                 trial,
+                can_postpone: false,
+                postpone_sec: 0,
             },
             MachineState::Resting {
                 kind,
@@ -171,6 +174,7 @@ pub enum StateEvent {
     ExtendRest {
         extra_sec: u32,
     },
+    PostponeBreak,
     FinishBlink {
         gen: u64,
     },
@@ -222,6 +226,10 @@ pub struct FsmCore {
     pub lock_away_sec: u32,
     pub last_idle_sec: u32,
     pub focus_counted_while_idle_sec: u32,
+    /// One-shot postpone already consumed for the pending break.
+    pub postpone_used: bool,
+    /// Consecutive skips since the last completed rest / natural away reset; drives hold friction.
+    pub consecutive_skips: u32,
 }
 
 impl FsmCore {
@@ -252,6 +260,8 @@ impl FsmCore {
             lock_away_sec: 0,
             last_idle_sec: 0,
             focus_counted_while_idle_sec: 0,
+            postpone_used: false,
+            consecutive_skips: 0,
         }
     }
 
@@ -274,11 +284,24 @@ impl FsmCore {
             _ => SuppressReason::None,
         };
 
+        let mut phase = self.state.to_phase();
+        if let Phase::Preview {
+            kind,
+            trial,
+            ref mut can_postpone,
+            ref mut postpone_sec,
+            ..
+        } = phase
+        {
+            *can_postpone = trial || !self.postpone_used;
+            *postpone_sec = Self::postpone_sec_for(kind);
+        }
+
         AppSnapshot {
             config: self.config.clone(),
             status,
             is_trial: self.state.is_trial(),
-            phase: self.state.to_phase(),
+            phase,
             paused,
             pause_remaining_sec: None,
             suppress_reason,
@@ -289,7 +312,56 @@ impl FsmCore {
             monitor_count: self.monitor_count,
             chime_seq: self.chime_seq,
             stats: self.stats.clone(),
+            postponed: self.postponed_info(),
+            skip_hold_ms: self.skip_hold_ms(),
         }
+    }
+
+    pub fn postpone_sec_for(kind: BreakKind) -> u32 {
+        match kind {
+            BreakKind::Short => POSTPONE_SHORT_SEC,
+            BreakKind::Long => POSTPONE_LONG_SEC,
+        }
+    }
+
+    /// Hold-to-skip duration escalating with consecutive skips: 1.5s -> 3s -> 5s (cap).
+    pub fn skip_hold_ms(&self) -> u32 {
+        let idx = (self.consecutive_skips as usize).min(SKIP_HOLD_TIERS_MS.len() - 1);
+        SKIP_HOLD_TIERS_MS[idx]
+    }
+
+    /// Countdown for a postponed break; present while the user is working through the postpone
+    /// window (Active / Blink) and during the final preview, hidden while frozen or paused.
+    pub fn postponed_info(&self) -> Option<PostponeInfo> {
+        if !self.postpone_used {
+            return None;
+        }
+        let kind = self.next_break_kind();
+        let total_sec = Self::postpone_sec_for(kind);
+        match self.state {
+            MachineState::Active | MachineState::Blink { trial: false, .. } => Some(PostponeInfo {
+                kind,
+                remaining_sec: self.next_break_sec,
+                total_sec,
+            }),
+            MachineState::Preview {
+                kind,
+                remaining_sec,
+                trial: false,
+                ..
+            } => Some(PostponeInfo {
+                kind,
+                remaining_sec,
+                total_sec: Self::postpone_sec_for(kind),
+            }),
+            _ => None,
+        }
+    }
+
+    /// Restart the full 20-minute countdown for the next break; also re-arms the one-shot postpone.
+    fn reset_break_countdown(&mut self) {
+        self.next_break_sec = self.config.short_break_interval_min * 60;
+        self.postpone_used = false;
     }
 
     pub fn to_runtime_state(&self, now_epoch_ms: u64) -> RuntimeState {
@@ -300,6 +372,8 @@ impl FsmCore {
             short_cycle_count: self.short_cycle_count,
             paused: matches!(self.state, MachineState::Paused),
             saved_at_epoch_ms: now_epoch_ms,
+            postpone_used: self.postpone_used,
+            consecutive_skips: self.consecutive_skips,
         }
     }
 
@@ -312,6 +386,11 @@ impl FsmCore {
         }
         let full_break = self.config.short_break_interval_min * 60;
         let full_blink = self.config.blink_interval_sec;
+        let carried_skips = if rt.date == today {
+            rt.consecutive_skips
+        } else {
+            0
+        };
 
         if rt.paused {
             self.next_break_sec = rt.next_break_sec.clamp(1, full_break);
@@ -319,6 +398,8 @@ impl FsmCore {
             self.short_cycle_count = rt
                 .short_cycle_count
                 .min(self.config.long_break_every_n_short.saturating_sub(1));
+            self.postpone_used = rt.postpone_used;
+            self.consecutive_skips = carried_skips;
             self.state = MachineState::Paused;
             return;
         }
@@ -333,12 +414,16 @@ impl FsmCore {
             self.next_break_sec = full_break;
             self.next_blink_sec = full_blink;
             self.short_cycle_count = 0;
+            self.postpone_used = false;
+            self.consecutive_skips = 0;
         } else if elapsed_sec >= LOCK_SHORT_RESET_SEC {
             self.next_break_sec = full_break;
             self.next_blink_sec = full_blink;
             self.short_cycle_count = rt
                 .short_cycle_count
                 .min(self.config.long_break_every_n_short.saturating_sub(1));
+            self.postpone_used = false;
+            self.consecutive_skips = carried_skips;
         } else {
             let preview_floor = self.config.preview_duration_sec.saturating_add(1);
             self.next_break_sec = rt
@@ -352,6 +437,8 @@ impl FsmCore {
             self.short_cycle_count = rt
                 .short_cycle_count
                 .min(self.config.long_break_every_n_short.saturating_sub(1));
+            self.postpone_used = rt.postpone_used;
+            self.consecutive_skips = carried_skips;
         }
     }
 
@@ -429,6 +516,7 @@ impl FsmCore {
                 ..TodayStats::default()
             };
             self.focus_counted_while_idle_sec = 0;
+            self.consecutive_skips = 0;
             self.stats_dirty = true;
             true
         } else {
@@ -455,6 +543,9 @@ impl FsmCore {
             BreakKind::Long => self.config.long_break_duration_sec,
         };
         self.focus_counted_while_idle_sec = 0;
+        if !trial {
+            self.postpone_used = false;
+        }
         self.phase_generation += 1;
         MachineState::Resting {
             kind,
@@ -472,6 +563,7 @@ impl FsmCore {
         let prev_status = self.state.global_status();
         let prev_win_tag = self.state.window_mode_tag();
         let prev_resting = self.state.is_resting();
+        let prev_postponed = self.postponed_info().is_some();
 
         let mut fx = TransitionEffects::default();
         let mut reason: &'static str = "";
@@ -528,11 +620,12 @@ impl FsmCore {
                     let away_sec = self.lock_away_sec.max(idle_sec);
                     if away_sec >= LOCK_SHORT_RESET_SEC {
                         self.fullscreen_deferred_break = false;
-                        self.next_break_sec = self.config.short_break_interval_min * 60;
+                        self.reset_break_countdown();
                         self.next_blink_sec = self.config.blink_interval_sec;
                     }
                     if away_sec >= LOCK_LONG_RESET_SEC {
                         self.short_cycle_count = 0;
+                        self.consecutive_skips = 0;
                     }
                     if !matches!(self.state, MachineState::Suppressed(SuppressKind::Idle)) {
                         self.phase_generation += 1;
@@ -568,9 +661,10 @@ impl FsmCore {
                     if self.config.idle_auto_reset && idle_sec >= FULLSCREEN_IDLE_FALLBACK_SEC {
                         self.backdate_idle_focus();
                         self.fullscreen_deferred_break = false;
-                        self.next_break_sec = self.config.short_break_interval_min * 60;
+                        self.reset_break_countdown();
                         self.next_blink_sec = self.config.blink_interval_sec;
                         self.short_cycle_count = 0;
+                        self.consecutive_skips = 0;
                         if !matches!(self.state, MachineState::Suppressed(SuppressKind::Idle)) {
                             self.phase_generation += 1;
                             self.state = MachineState::Suppressed(SuppressKind::Idle);
@@ -604,9 +698,10 @@ impl FsmCore {
                     }
                     if idle_sec >= IDLE_NATURAL_RESET_SEC {
                         self.fullscreen_deferred_break = false;
-                        self.next_break_sec = self.config.short_break_interval_min * 60;
+                        self.reset_break_countdown();
                         self.next_blink_sec = self.config.blink_interval_sec;
                         self.short_cycle_count = 0;
+                        self.consecutive_skips = 0;
                     }
                 }
                 // 4. Normal state progression
@@ -739,7 +834,8 @@ impl FsmCore {
                                         }
                                     }
                                     self.stats_dirty = true;
-                                    self.next_break_sec = self.config.short_break_interval_min * 60;
+                                    self.consecutive_skips = 0;
+                                    self.reset_break_countdown();
                                     self.next_blink_sec = self.config.blink_interval_sec;
                                     fx.persist_stats = true;
                                     fx.persist_runtime = true;
@@ -779,11 +875,12 @@ impl FsmCore {
                 }
                 if slept_sec >= WAKE_SHORT_RESET_SEC {
                     self.focus_counted_while_idle_sec = 0;
-                    self.next_break_sec = self.config.short_break_interval_min * 60;
+                    self.reset_break_countdown();
                     self.next_blink_sec = self.config.blink_interval_sec;
                     self.fullscreen_deferred_break = false;
                     if slept_sec >= WAKE_LONG_RESET_SEC {
                         self.short_cycle_count = 0;
+                        self.consecutive_skips = 0;
                     }
                     fx.persist_runtime = true;
                     // Preserve explicit manual pause; otherwise return cleanly to Active
@@ -808,10 +905,11 @@ impl FsmCore {
                 if self.config.idle_auto_reset && screen_off_sec >= LOCK_SHORT_RESET_SEC {
                     self.focus_counted_while_idle_sec = 0;
                     self.fullscreen_deferred_break = false;
-                    self.next_break_sec = self.config.short_break_interval_min * 60;
+                    self.reset_break_countdown();
                     self.next_blink_sec = self.config.blink_interval_sec;
                     if screen_off_sec >= LOCK_LONG_RESET_SEC {
                         self.short_cycle_count = 0;
+                        self.consecutive_skips = 0;
                     }
                     fx.persist_runtime = true;
                     if !matches!(self.state, MachineState::Paused) {
@@ -888,7 +986,7 @@ impl FsmCore {
                 self.paused_before_trial = false;
                 self.fullscreen_deferred_break = false;
                 self.focus_counted_while_idle_sec = 0;
-                self.next_break_sec = self.config.short_break_interval_min * 60;
+                self.reset_break_countdown();
                 self.next_blink_sec = self.config.blink_interval_sec;
                 self.phase_generation += 1;
                 self.state = MachineState::Active;
@@ -982,7 +1080,8 @@ impl FsmCore {
                             }
                         }
                         self.stats_dirty = true;
-                        self.next_break_sec = self.config.short_break_interval_min * 60;
+                        self.consecutive_skips = self.consecutive_skips.saturating_add(1);
+                        self.reset_break_countdown();
                         self.next_blink_sec = self.config.blink_interval_sec;
                         fx.persist_stats = true;
                         fx.persist_runtime = true;
@@ -1009,7 +1108,8 @@ impl FsmCore {
                             }
                         }
                         self.stats_dirty = true;
-                        self.next_break_sec = self.config.short_break_interval_min * 60;
+                        self.consecutive_skips = self.consecutive_skips.saturating_add(1);
+                        self.reset_break_countdown();
                         fx.persist_stats = true;
                         fx.persist_runtime = true;
                     }
@@ -1017,6 +1117,33 @@ impl FsmCore {
                     self.state = self.return_state_after_cue(trial);
                     reason = "preview_skipped";
                 }
+                _ => {}
+            },
+
+            StateEvent::PostponeBreak => match self.state {
+                MachineState::Preview { trial: true, .. } => {
+                    // Trial preview: "postpone" simply closes the demo without touching rhythm/stats.
+                    self.phase_generation += 1;
+                    self.state = self.return_state_after_cue(true);
+                    reason = "trial_postponed";
+                }
+                MachineState::Preview {
+                    kind, trial: false, ..
+                } if !self.postpone_used => {
+                    self.postpone_used = true;
+                    self.next_break_sec = Self::postpone_sec_for(kind);
+                    match kind {
+                        BreakKind::Short => self.stats.short_postponed += 1,
+                        BreakKind::Long => self.stats.long_postponed += 1,
+                    }
+                    self.stats_dirty = true;
+                    fx.persist_stats = true;
+                    fx.persist_runtime = true;
+                    self.phase_generation += 1;
+                    self.state = MachineState::Active;
+                    reason = "break_postponed";
+                }
+                // Already postponed once, or not in a preview (stale notification action): ignore.
                 _ => {}
             },
 
@@ -1080,7 +1207,10 @@ impl FsmCore {
                 self.config = new_config;
                 fx.persist_config = true;
 
-                if capsule_changed && matches!(self.state, MachineState::Preview { .. }) {
+                if capsule_changed
+                    && (matches!(self.state, MachineState::Preview { .. })
+                        || self.postponed_info().is_some())
+                {
                     fx.sync_windows = true;
                 }
                 if dnd_disabled || sys_dnd_disabled || idle_disabled {
@@ -1108,9 +1238,10 @@ impl FsmCore {
                 self.paused_before_trial = false;
                 self.fullscreen_deferred_break = false;
                 self.focus_counted_while_idle_sec = 0;
-                self.next_break_sec = self.config.short_break_interval_min * 60;
+                self.reset_break_countdown();
                 self.next_blink_sec = self.config.blink_interval_sec;
                 self.short_cycle_count = 0;
+                self.consecutive_skips = 0;
                 self.phase_generation += 1;
                 self.state = MachineState::Active;
                 fx.persist_config = true;
@@ -1124,6 +1255,7 @@ impl FsmCore {
             } => {
                 if let Some(sec) = break_sec {
                     self.next_break_sec = sec.max(1);
+                    self.postpone_used = false;
                 }
                 if let Some(sec) = blink_sec {
                     self.next_blink_sec = sec.max(1);
@@ -1142,8 +1274,9 @@ impl FsmCore {
         let next_status = self.state.global_status();
         let next_win_tag = self.state.window_mode_tag();
         let next_resting = self.state.is_resting();
+        let next_postponed = self.postponed_info().is_some();
 
-        if prev_win_tag != next_win_tag {
+        if prev_win_tag != next_win_tag || prev_postponed != next_postponed {
             fx.sync_windows = true;
         }
         if prev_resting != next_resting {
@@ -1562,6 +1695,7 @@ mod tests {
             short_cycle_count: 2,
             paused: false,
             saved_at_epoch_ms: 10_000_000,
+            ..RuntimeState::default()
         };
         fsm.restore_runtime_state(rt.clone(), 10_020_000, "2026-12-11");
         assert_eq!(fsm.next_break_sec, 480);
@@ -1639,5 +1773,314 @@ mod tests {
             fx.transition.as_ref().map(|t| t.reason.as_str()),
             Some("onboarding_completed")
         );
+    }
+
+    // ----------------------------------------------------------------------------------------
+    // One-shot postpone + escalating hold-to-skip friction
+    // ----------------------------------------------------------------------------------------
+
+    /// Drive the FSM into the automatic pre-break preview for the given kind.
+    fn enter_preview(fsm: &mut FsmCore, kind: BreakKind) {
+        fsm.short_cycle_count = match kind {
+            BreakKind::Short => 0,
+            BreakKind::Long => fsm.config.long_break_every_n_short - 1,
+        };
+        fsm.next_blink_sec = 999;
+        fsm.next_break_sec = fsm.config.preview_duration_sec + 1;
+        fsm.reduce(tick(0, false, false));
+        assert!(matches!(fsm.state, MachineState::Preview { trial: false, .. }));
+        assert_eq!(fsm.next_break_kind(), kind);
+    }
+
+    fn tick_until_preview(fsm: &mut FsmCore) {
+        for _ in 0..1000 {
+            if matches!(fsm.state, MachineState::Preview { .. }) {
+                return;
+            }
+            fsm.reduce(tick(0, false, false));
+        }
+        panic!("preview never started");
+    }
+
+    fn skip_fully(fsm: &mut FsmCore) {
+        let fx = fsm.reduce(StateEvent::SkipRest { force: false });
+        if let Some(gen) = fx.schedule_dismiss_finish {
+            fsm.reduce(StateEvent::FinishDismiss { gen });
+        }
+    }
+
+    fn preview_can_postpone(fsm: &FsmCore) -> bool {
+        match fsm.snapshot().phase {
+            Phase::Preview { can_postpone, .. } => can_postpone,
+            other => panic!("expected preview phase, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn postpone_from_preview_returns_to_active_with_short_delay() {
+        let mut fsm = test_fsm();
+        enter_preview(&mut fsm, BreakKind::Short);
+        assert!(preview_can_postpone(&fsm));
+        if let Phase::Preview { postpone_sec, .. } = fsm.snapshot().phase {
+            assert_eq!(postpone_sec, POSTPONE_SHORT_SEC);
+        }
+
+        let fx = fsm.reduce(StateEvent::PostponeBreak);
+        assert_eq!(fsm.state, MachineState::Active);
+        assert_eq!(fsm.next_break_sec, POSTPONE_SHORT_SEC);
+        assert_eq!(fsm.stats.short_postponed, 1);
+        assert_eq!(fsm.stats.short_skipped, 0);
+        assert_eq!(fsm.consecutive_skips, 0);
+        assert!(fx.persist_stats);
+        assert!(fx.persist_runtime);
+        assert!(fx.sync_windows);
+        assert_eq!(
+            fx.transition.as_ref().map(|t| t.reason.as_str()),
+            Some("break_postponed")
+        );
+        assert_eq!(
+            fsm.snapshot().postponed,
+            Some(PostponeInfo {
+                kind: BreakKind::Short,
+                remaining_sec: POSTPONE_SHORT_SEC,
+                total_sec: POSTPONE_SHORT_SEC,
+            })
+        );
+    }
+
+    #[test]
+    fn postpone_is_one_shot_per_break() {
+        let mut fsm = test_fsm();
+        enter_preview(&mut fsm, BreakKind::Short);
+        fsm.reduce(StateEvent::PostponeBreak);
+
+        tick_until_preview(&mut fsm);
+        assert!(!preview_can_postpone(&fsm));
+        // Capsule keeps the postpone-scale countdown during the final preview.
+        let info = fsm.snapshot().postponed.expect("postponed info during final preview");
+        assert_eq!(info.remaining_sec, fsm.config.preview_duration_sec);
+        assert_eq!(info.total_sec, POSTPONE_SHORT_SEC);
+
+        let before = fsm.state.clone();
+        let fx = fsm.reduce(StateEvent::PostponeBreak);
+        assert_eq!(fsm.state, before);
+        assert!(fx.transition.is_none());
+        assert_eq!(fsm.stats.short_postponed, 1);
+    }
+
+    #[test]
+    fn completing_rest_rearms_postpone() {
+        let mut fsm = test_fsm();
+        enter_preview(&mut fsm, BreakKind::Short);
+        fsm.reduce(StateEvent::PostponeBreak);
+        tick_until_preview(&mut fsm);
+
+        for _ in 0..fsm.config.preview_duration_sec {
+            fsm.reduce(tick(0, false, false));
+        }
+        assert!(fsm.state.is_resting());
+        assert!(!fsm.postpone_used);
+        assert!(fsm.snapshot().postponed.is_none());
+
+        let mut dismiss_gen = None;
+        for _ in 0..fsm.config.short_break_duration_sec {
+            let fx = fsm.reduce(tick(0, false, false));
+            if fx.schedule_dismiss_finish.is_some() {
+                dismiss_gen = fx.schedule_dismiss_finish;
+            }
+        }
+        fsm.reduce(StateEvent::FinishDismiss {
+            gen: dismiss_gen.expect("rest completed"),
+        });
+        assert_eq!(fsm.stats.short_completed, 1);
+
+        enter_preview(&mut fsm, BreakKind::Short);
+        assert!(preview_can_postpone(&fsm));
+    }
+
+    #[test]
+    fn long_break_postpones_two_minutes_and_stays_long() {
+        let mut fsm = test_fsm();
+        enter_preview(&mut fsm, BreakKind::Long);
+        fsm.reduce(StateEvent::PostponeBreak);
+        assert_eq!(fsm.next_break_sec, POSTPONE_LONG_SEC);
+        assert_eq!(fsm.stats.long_postponed, 1);
+
+        tick_until_preview(&mut fsm);
+        assert!(matches!(
+            fsm.state,
+            MachineState::Preview {
+                kind: BreakKind::Long,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn resets_and_skips_rearm_postpone() {
+        // Manual reset
+        let mut fsm = test_fsm();
+        enter_preview(&mut fsm, BreakKind::Short);
+        fsm.reduce(StateEvent::PostponeBreak);
+        fsm.reduce(StateEvent::ResetTimer);
+        assert!(!fsm.postpone_used);
+        assert!(fsm.snapshot().postponed.is_none());
+
+        // 5-minute natural idle reset
+        let mut fsm = test_fsm();
+        enter_preview(&mut fsm, BreakKind::Short);
+        fsm.reduce(StateEvent::PostponeBreak);
+        fsm.reduce(tick(IDLE_NATURAL_RESET_SEC, false, false));
+        assert!(!fsm.postpone_used);
+
+        // 1-minute screen lock
+        let mut fsm = test_fsm();
+        enter_preview(&mut fsm, BreakKind::Short);
+        fsm.reduce(StateEvent::PostponeBreak);
+        for _ in 0..LOCK_SHORT_RESET_SEC {
+            fsm.reduce(tick(0, false, true));
+        }
+        assert!(!fsm.postpone_used);
+
+        // Skipping the final preview
+        let mut fsm = test_fsm();
+        enter_preview(&mut fsm, BreakKind::Short);
+        fsm.reduce(StateEvent::PostponeBreak);
+        tick_until_preview(&mut fsm);
+        skip_fully(&mut fsm);
+        assert!(!fsm.postpone_used);
+        assert_eq!(fsm.stats.short_skipped, 1);
+        assert_eq!(fsm.consecutive_skips, 1);
+    }
+
+    #[test]
+    fn trial_preview_postpone_just_closes_demo() {
+        let mut fsm = test_fsm();
+        fsm.reduce(StateEvent::TogglePause);
+        fsm.reduce(StateEvent::TriggerPreview {
+            kind: BreakKind::Short,
+            trial: true,
+        });
+        assert!(preview_can_postpone(&fsm));
+
+        let fx = fsm.reduce(StateEvent::PostponeBreak);
+        assert_eq!(fsm.state, MachineState::Paused);
+        assert!(!fsm.postpone_used);
+        assert_eq!(fsm.stats.short_postponed, 0);
+        assert!(!fx.persist_stats);
+    }
+
+    #[test]
+    fn postponed_capsule_hides_while_suppressed_and_returns() {
+        let mut fsm = test_fsm();
+        enter_preview(&mut fsm, BreakKind::Short);
+        fsm.reduce(StateEvent::PostponeBreak);
+        assert!(fsm.snapshot().postponed.is_some());
+
+        let fx_fs = fsm.reduce(tick(0, true, false));
+        assert_eq!(fsm.snapshot().status, GlobalStatus::FullscreenDnd);
+        assert!(fsm.snapshot().postponed.is_none());
+        assert!(fx_fs.sync_windows);
+
+        let fx_back = fsm.reduce(tick(0, false, false));
+        assert!(fsm.snapshot().postponed.is_some());
+        assert!(fx_back.sync_windows);
+    }
+
+    #[test]
+    fn runtime_state_round_trip_keeps_postpone_and_skips() {
+        let mut fsm = test_fsm();
+        enter_preview(&mut fsm, BreakKind::Short);
+        fsm.reduce(StateEvent::PostponeBreak);
+        fsm.consecutive_skips = 2;
+        let now = 1_000_000u64;
+        let rt = fsm.to_runtime_state(now);
+        assert!(rt.postpone_used);
+        assert_eq!(rt.consecutive_skips, 2);
+
+        let mut fresh = test_fsm();
+        fresh.restore_runtime_state(rt.clone(), now + 10_000, "2026-12-11");
+        assert!(fresh.postpone_used);
+        assert_eq!(fresh.consecutive_skips, 2);
+        assert_eq!(fresh.skip_hold_ms(), 5000);
+
+        let mut later = test_fsm();
+        later.restore_runtime_state(
+            rt.clone(),
+            now + (LOCK_SHORT_RESET_SEC as u64 + 5) * 1000,
+            "2026-12-11",
+        );
+        assert!(!later.postpone_used);
+        assert_eq!(later.consecutive_skips, 2);
+
+        let mut next_day = test_fsm();
+        next_day.restore_runtime_state(rt, now + 10_000, "2026-12-12");
+        assert_eq!(next_day.consecutive_skips, 0);
+    }
+
+    #[test]
+    fn skip_hold_escalates_and_resets_after_completed_rest() {
+        let mut fsm = test_fsm();
+        assert_eq!(fsm.snapshot().skip_hold_ms, 1500);
+
+        let mut seen = Vec::new();
+        for _ in 0..4 {
+            fsm.reduce(StateEvent::TriggerRest {
+                kind: BreakKind::Short,
+                trial: false,
+            });
+            skip_fully(&mut fsm);
+            seen.push(fsm.snapshot().skip_hold_ms);
+        }
+        assert_eq!(seen, vec![3000, 5000, 5000, 5000]);
+
+        // Postponing never adds friction.
+        enter_preview(&mut fsm, BreakKind::Short);
+        fsm.reduce(StateEvent::PostponeBreak);
+        assert_eq!(fsm.consecutive_skips, 4);
+
+        // Completing one rest resets back to 1.5s.
+        fsm.reduce(StateEvent::TriggerRest {
+            kind: BreakKind::Short,
+            trial: false,
+        });
+        for _ in 0..fsm.config.short_break_duration_sec {
+            fsm.reduce(tick(0, false, false));
+        }
+        assert_eq!(fsm.consecutive_skips, 0);
+        assert_eq!(fsm.snapshot().skip_hold_ms, 1500);
+    }
+
+    #[test]
+    fn trial_skip_does_not_add_friction() {
+        let mut fsm = test_fsm();
+        fsm.reduce(StateEvent::TriggerRest {
+            kind: BreakKind::Short,
+            trial: true,
+        });
+        skip_fully(&mut fsm);
+        assert_eq!(fsm.consecutive_skips, 0);
+        assert_eq!(fsm.snapshot().skip_hold_ms, 1500);
+    }
+
+    #[test]
+    fn long_away_and_new_day_reset_skip_friction() {
+        let mut fsm = test_fsm();
+        fsm.consecutive_skips = 3;
+        for _ in 0..LOCK_LONG_RESET_SEC {
+            fsm.reduce(tick(0, false, true));
+        }
+        assert_eq!(fsm.consecutive_skips, 0);
+
+        let mut fsm = test_fsm();
+        fsm.consecutive_skips = 3;
+        fsm.reduce(StateEvent::Tick {
+            today: "2026-12-12".into(),
+            idle_sec: 0,
+            fullscreen_now: false,
+            screen_locked: false,
+            system_dnd: false,
+        });
+        assert_eq!(fsm.consecutive_skips, 0);
     }
 }

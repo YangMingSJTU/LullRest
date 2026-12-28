@@ -302,7 +302,26 @@ class DefaultLiveCapsuleRenderer : LiveCapsuleRenderer {
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .addSkipIfResting(context, args)
+            .addPreBreakActions(context, args)
             .build()
+    }
+
+    /**
+     * Preview: one-shot "Postpone" + "Rest now"; postponed countdown: "Rest now" only, so the user
+     * can start the break as soon as they've wrapped up.
+     */
+    private fun NotificationCompat.Builder.addPreBreakActions(
+        context: Context,
+        args: LiveCapsuleArgs
+    ): NotificationCompat.Builder {
+        if (args.phaseType == "resting") return this
+        if (args.postponeLabel.isNotBlank()) {
+            addAction(0, args.postponeLabel, serviceActionIntent(context, LullRestForegroundService.ACTION_POSTPONE, 15))
+        }
+        if (args.restNowAction && args.restNowLabel.isNotBlank()) {
+            addAction(0, args.restNowLabel, serviceActionIntent(context, LullRestForegroundService.ACTION_REST_NOW, 16))
+        }
+        return this
     }
 
     /** Resting phase exposes a one-tap skip action as an escape hatch when the overlay is unreachable. */

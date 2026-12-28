@@ -16,6 +16,7 @@ class LullRestForegroundService : Service() {
         const val ACTION_TOGGLE_PAUSE = "com.yangmingsjtu.lullrest.action.TOGGLE_PAUSE"
         const val ACTION_REST_NOW = "com.yangmingsjtu.lullrest.action.REST_NOW"
         const val ACTION_SKIP_REST = "com.yangmingsjtu.lullrest.action.SKIP_REST"
+        const val ACTION_POSTPONE = "com.yangmingsjtu.lullrest.action.POSTPONE"
 
         private const val PERIODIC_RING_SYNC_MS = 30_000L
 
@@ -40,6 +41,10 @@ class LullRestForegroundService : Service() {
         @Volatile
         private var lastNotifiedMinimal: Boolean = false
         @Volatile
+        private var lastNotifiedPostponeLabel: String = ""
+        @Volatile
+        private var lastNotifiedRestNowAction: Boolean = false
+        @Volatile
         private var running = false
 
         val renderer: LiveCapsuleRenderer = DefaultLiveCapsuleRenderer()
@@ -57,7 +62,9 @@ class LullRestForegroundService : Service() {
                 args.breakKind != lastNotifiedKind ||
                 args.paused != lastNotifiedPaused ||
                 args.title != lastNotifiedTitle ||
-                args.body != lastNotifiedBody
+                args.body != lastNotifiedBody ||
+                args.postponeLabel != lastNotifiedPostponeLabel ||
+                args.restNowAction != lastNotifiedRestNowAction
             ) {
                 return true
             }
@@ -83,6 +90,8 @@ class LullRestForegroundService : Service() {
             lastNotifiedRemaining = args.remainingSec
             lastNotifiedElapsedMs = nowMs
             lastNotifiedMinimal = args.minimal
+            lastNotifiedPostponeLabel = args.postponeLabel
+            lastNotifiedRestNowAction = args.restNowAction
         }
 
         fun syncCapsule(context: Context, args: LiveCapsuleArgs) {
@@ -129,6 +138,9 @@ class LullRestForegroundService : Service() {
             ACTION_SKIP_REST -> {
                 renderer.cancelBreakNotification(this)
                 LullRestMobilePlugin.emitEvent("skipRest")
+            }
+            ACTION_POSTPONE -> {
+                LullRestMobilePlugin.emitEvent("postponeBreak")
             }
             else -> {
                 val notif = renderer.buildOngoingNotification(this, lastCapsule)

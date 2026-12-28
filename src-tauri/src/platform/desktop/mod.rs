@@ -43,13 +43,19 @@ pub fn apply_effects(app: &AppHandle, fx: &TransitionEffects, snap: &AppSnapshot
         shortcuts::set_escape_hotkey(app, enable);
     }
     if fx.sync_windows {
-        overlay::sync_windows_for_phase(app, &snap.phase, snap.config.show_capsule);
+        overlay::sync_windows_for_phase(
+            app,
+            &snap.phase,
+            snap.config.show_capsule,
+            snap.postponed.is_some(),
+        );
     }
 }
 
 pub fn emit_snapshot(app: &AppHandle, snap: &AppSnapshot, force_aux: bool) {
     let overlay_active = force_aux || !matches!(snap.phase, Phase::Idle);
-    let capsule_active = force_aux || matches!(snap.phase, Phase::Preview { .. });
+    let capsule_active =
+        force_aux || matches!(snap.phase, Phase::Preview { .. }) || snap.postponed.is_some();
 
     for (label, win) in app.webview_windows() {
         let should_emit = if label == "main" || label == "tray-menu" {

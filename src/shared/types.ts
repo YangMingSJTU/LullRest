@@ -25,6 +25,8 @@ export type Phase =
       remainingSec: number;
       totalSec: number;
       trial?: boolean;
+      canPostpone?: boolean;
+      postponeSec?: number;
     }
   | {
       type: "resting";
@@ -77,6 +79,15 @@ export interface TodayStats {
   longCompleted: number;
   longSkipped: number;
   activeFocusSec: number;
+  shortPostponed?: number;
+  longPostponed?: number;
+}
+
+/** Countdown of a postponed break (present during the postpone window and its final preview). */
+export interface PostponeInfo {
+  kind: BreakKind;
+  remainingSec: number;
+  totalSec: number;
 }
 
 export interface AppSnapshot {
@@ -94,6 +105,8 @@ export interface AppSnapshot {
   monitorCount: number;
   chimeSeq: number;
   stats: TodayStats;
+  postponed?: PostponeInfo | null;
+  skipHoldMs?: number;
 }
 
 export interface PlatformCapabilities {

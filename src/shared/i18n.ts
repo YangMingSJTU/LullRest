@@ -1,5 +1,15 @@
 export type ResolvedLang = "zh" | "en";
 
+/** Baseline hold-to-skip duration; longer holds are spelled out in the button hint. */
+const DEFAULT_HOLD_MS = 1500;
+
+/** Capsule countdown: `15s` under a minute, `1:42` once a postponed break is pending. */
+function formatCapsuleTime(sec: number): string {
+  const safe = Math.max(0, Math.floor(sec));
+  if (safe < 60) return `${safe}s`;
+  return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, "0")}`;
+}
+
 export function resolveLanguage(pref: string): ResolvedLang {
   if (pref === "zh") return "zh";
   if (pref === "en") return "en";
@@ -34,13 +44,14 @@ export interface Messages {
   breathInhaleLong: string;
   breathExhaleLong: string;
   skipBtn: string;
-  skipHoldHint: string;
-  skipHolding: string;
+  skipHoldHint: (holdMs: number) => string;
+  skipHolding: (todaySkipped: number) => string;
   extendOneMin: string;
   // Capsule (strict scientific cadence, no snooze)
   capsuleShortLabel: (sec: number) => string;
   capsuleLongLabel: (sec: number) => string;
   capsuleRestNow: string;
+  capsulePostpone: string;
   // Main view actions
   btnRestNow: string;
   btnPause: string;
@@ -191,12 +202,14 @@ const zh: Messages = {
   breathInhaleLong: "深吸气 · 舒展双肩",
   breathExhaleLong: "轻呼气 · 起身走动",
   skipBtn: "跳过",
-  skipHoldHint: "长按跳过",
-  skipHolding: "继续按住…",
+  skipHoldHint: (holdMs) =>
+    holdMs > DEFAULT_HOLD_MS ? `长按 ${Math.round(holdMs / 1000)} 秒跳过` : "长按跳过",
+  skipHolding: (n) => (n > 0 ? `继续按住… · 今日已跳过 ${n} 次` : "继续按住…"),
   extendOneMin: "+1m",
-  capsuleShortLabel: (sec) => `${sec}s 后短休`,
-  capsuleLongLabel: (sec) => `${sec}s 后长休`,
+  capsuleShortLabel: (sec) => `${formatCapsuleTime(sec)} 后短休`,
+  capsuleLongLabel: (sec) => `${formatCapsuleTime(sec)} 后长休`,
   capsuleRestNow: "立即休息",
+  capsulePostpone: "推迟一下",
   btnRestNow: "立即休息",
   btnPause: "暂停",
   btnResume: "继续",
@@ -339,12 +352,15 @@ const en: Messages = {
   breathInhaleLong: "Breathe in · Roll shoulders",
   breathExhaleLong: "Breathe out · Step away",
   skipBtn: "Skip",
-  skipHoldHint: "Hold to skip",
-  skipHolding: "Keep holding…",
+  skipHoldHint: (holdMs) =>
+    holdMs > DEFAULT_HOLD_MS ? `Hold ${Math.round(holdMs / 1000)}s to skip` : "Hold to skip",
+  skipHolding: (n) =>
+    n > 0 ? `Keep holding… · ${n} skip${n === 1 ? "" : "s"} today` : "Keep holding…",
   extendOneMin: "+1m",
-  capsuleShortLabel: (sec) => `${sec}s · Eye break`,
-  capsuleLongLabel: (sec) => `${sec}s · Long break`,
+  capsuleShortLabel: (sec) => `${formatCapsuleTime(sec)} · Eye break`,
+  capsuleLongLabel: (sec) => `${formatCapsuleTime(sec)} · Long break`,
   capsuleRestNow: "Rest now",
+  capsulePostpone: "Later",
   btnRestNow: "Rest now",
   btnPause: "Pause",
   btnResume: "Resume",

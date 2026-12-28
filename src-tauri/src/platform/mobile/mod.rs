@@ -131,6 +131,9 @@ fn handle_native_event(app: &AppHandle, event: NativeMobileEvent) {
             let _ = app.lullrest_mobile().cancel_break_notification();
             scheduler.skip_rest(app, false);
         }
+        NativeMobileEvent::PostponeBreak => {
+            scheduler.postpone_break(app);
+        }
         NativeMobileEvent::PermissionsChanged => {
             let snap = scheduler.snapshot();
             emit_snapshot(app, &snap, true);

@@ -24,6 +24,8 @@ pub enum NativeMobileEvent {
         extra_sec: u32,
     },
     SkipRest,
+    /// One-shot pre-break postpone (preview capsule / shade action).
+    PostponeBreak,
     PermissionsChanged,
 }
 
@@ -44,6 +46,12 @@ pub struct LiveCapsulePayload {
     pub resume_label: String,
     pub rest_now_label: String,
     pub skip_label: String,
+    /// Non-empty during a postponable preview: adds a one-shot "Postpone" shade action.
+    #[serde(default)]
+    pub postpone_label: String,
+    /// Adds a "Rest now" shade action (preview and postponed countdown).
+    #[serde(default)]
+    pub rest_now_action: bool,
     /// When true, render a minimized, silent notification (no status bar icon) instead of the full card.
     pub minimal: bool,
 }
@@ -69,9 +77,15 @@ pub struct SystemOverlayPayload {
     pub skip_hold_text: String,
     pub skip_holding_text: String,
     pub skip_trial_text: String,
+    /// Hold-to-skip duration (escalates with consecutive skips).
+    #[serde(default)]
+    pub skip_hold_ms: u32,
     pub show_capsule: bool,
     pub capsule_text: String,
     pub capsule_rest_now_text: String,
+    /// Non-empty when the preview capsule should offer the one-shot postpone button.
+    #[serde(default)]
+    pub capsule_postpone_text: String,
     pub skip_hint_text: String,
 }
 

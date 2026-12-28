@@ -58,6 +58,7 @@ class DimOverlayController(private val context: Context) {
     private var capsuleRingView: CapsuleRingView? = null
     private var capsuleTextView: TextView? = null
     private var capsuleBtnView: TextView? = null
+    private var capsulePostponeView: TextView? = null
 
     private var currentArgs: SystemOverlayArgs = SystemOverlayArgs()
     private var currentlyInteractive: Boolean? = null
@@ -389,7 +390,8 @@ class DimOverlayController(private val context: Context) {
         holdAnimator?.cancel()
         skipLabelView?.text = currentArgs.skipHoldingText
         holdAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1500L
+            // Escalates with consecutive skips (1.5s -> 3s -> 5s), computed by the Rust FSM.
+            duration = currentArgs.skipHoldMs.coerceAtLeast(300).toLong()
             addUpdateListener { anim ->
                 holdFraction = anim.animatedValue as Float
                 skipFillView?.scaleX = holdFraction
@@ -897,6 +899,12 @@ class DimOverlayController(private val context: Context) {
         }
         capsuleTextView?.text = args.capsuleText
         capsuleBtnView?.text = args.capsuleRestNowText
+        capsulePostponeView?.let { v ->
+            val wantPostpone = args.capsulePostponeText.isNotBlank()
+            v.text = args.capsulePostponeText
+            val vis = if (wantPostpone) View.VISIBLE else View.GONE
+            if (v.visibility != vis) v.visibility = vis
+        }
         capsuleRingView?.invalidate()
     }
 
@@ -944,6 +952,24 @@ class DimOverlayController(private val context: Context) {
                 LullRestMobilePlugin.emitEvent("previewRestNow")
             }
         }
+        // One-shot "Postpone" (secondary, quieter than "Rest now"); hidden once used.
+        val postponeBtn = TextView(context).apply {
+            setTextColor(Color.argb(214, 232, 236, 244))
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setSingleLine(true)
+            setPadding(dp(12f), 0, dp(12f), 0)
+            background = GradientDrawable().apply {
+                cornerRadius = dpF(999f)
+                setColor(Color.argb(12, 255, 255, 255))
+                setStroke(strokePx, Color.argb(36, 255, 255, 255))
+            }
+            this.text = currentArgs.capsulePostponeText
+            visibility = if (currentArgs.capsulePostponeText.isNotBlank()) View.VISIBLE else View.GONE
+            setOnClickListener {
+                LullRestMobilePlugin.emitEvent("postponeBreak")
+            }
+        }
 
         pill.addView(ring, LinearLayout.LayoutParams(dp(20f), dp(20f)))
         pill.addView(
@@ -954,6 +980,12 @@ class DimOverlayController(private val context: Context) {
             ).apply {
                 leftMargin = dp(8f)
                 rightMargin = dp(10f)
+            }
+        )
+        pill.addView(
+            postponeBtn,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32f)).apply {
+                rightMargin = dp(6f)
             }
         )
         pill.addView(btn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32f)))
@@ -986,6 +1018,7 @@ class DimOverlayController(private val context: Context) {
             capsuleRingView = ring
             capsuleTextView = text
             capsuleBtnView = btn
+            capsulePostponeView = postponeBtn
             root.alpha = 0f
             root.animate().alpha(1f).setDuration(240L).start()
         } catch (_: Throwable) {
@@ -999,6 +1032,7 @@ class DimOverlayController(private val context: Context) {
         capsuleRingView = null
         capsuleTextView = null
         capsuleBtnView = null
+        capsulePostponeView = null
         try {
             wm.removeViewImmediate(view)
         } catch (_: Throwable) {

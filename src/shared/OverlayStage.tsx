@@ -9,7 +9,7 @@ import { getMessages, resolveLanguage } from "./i18n";
 import { TickDial } from "./TickDial";
 import { AppSnapshot, BreakKind, EVENT_ESC_HOLD, formatMmSs } from "./types";
 
-const HOLD_TO_SKIP_MS = 1500;
+const DEFAULT_HOLD_TO_SKIP_MS = 1500;
 
 export function OverlayStage({
   snapshot,
@@ -54,8 +54,12 @@ export function OverlayStage({
     void invoke("skip_rest", { force: false });
   }, []);
 
+  // Escalates with consecutive skips (1.5s -> 3s -> 5s); computed by the Rust FSM.
+  const holdToSkipMs = snapshot?.skipHoldMs ?? DEFAULT_HOLD_TO_SKIP_MS;
+  const todaySkipped = (snapshot?.stats.shortSkipped ?? 0) + (snapshot?.stats.longSkipped ?? 0);
+
   const hold = useHoldAction({
-    durationMs: isTrialRest ? 0 : HOLD_TO_SKIP_MS,
+    durationMs: isTrialRest ? 0 : holdToSkipMs,
     enabled: isResting,
     externalHeld: escHeldLocal || escHeldGlobal,
     onComplete: triggerSkip,
@@ -258,8 +262,8 @@ export function OverlayStage({
   const skipLabel = isTrialRest
     ? t.skipBtn
     : hold.isHolding
-      ? t.skipHolding
-      : t.skipHoldHint;
+      ? t.skipHolding(todaySkipped)
+      : t.skipHoldHint(holdToSkipMs);
 
   return (
     <div className={`lull-stage ${isResting ? "is-interactive" : ""}`} style={stageStyle}>

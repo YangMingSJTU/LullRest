@@ -2,7 +2,9 @@ use tauri_plugin_lullrest_mobile::{
     BreakNotificationPayload, LiveCapsulePayload, ScheduledReminderPayload, SystemOverlayPayload,
 };
 
-use crate::state::{AppSnapshot, BreakKind, GlobalStatus, Phase, ScheduledReminder};
+use crate::state::{
+    AppSnapshot, BreakKind, GlobalStatus, Phase, ScheduledReminder, SKIP_HOLD_TIERS_MS,
+};
 use crate::system;
 
 fn is_zh_language(pref: &str) -> bool {
@@ -56,16 +58,26 @@ pub fn build_live_capsule_payload(snap: &AppSnapshot) -> LiveCapsulePayload {
             *remaining_sec,
             (*total_sec).max(1),
         ),
-        _ => (
-            "active".to_string(),
-            match snap.next_break_kind {
-                BreakKind::Short => "short",
-                BreakKind::Long => "long",
-            }
-            .to_string(),
-            snap.next_break_sec,
-            (snap.config.short_break_interval_min.max(1) * 60),
-        ),
+        _ => {
+            // A postponed break keeps the normal countdown, but on the postpone scale.
+            let (remaining, total) = match &snap.postponed {
+                Some(p) => (p.remaining_sec, p.total_sec.max(1)),
+                None => (
+                    snap.next_break_sec,
+                    snap.config.short_break_interval_min.max(1) * 60,
+                ),
+            };
+            (
+                "active".to_string(),
+                match snap.next_break_kind {
+                    BreakKind::Short => "short",
+                    BreakKind::Long => "long",
+                }
+                .to_string(),
+                remaining,
+                total,
+            )
+        }
     };
 
     let status = match snap.status {
@@ -174,6 +186,18 @@ pub fn build_live_capsule_payload(snap: &AppSnapshot) -> LiveCapsulePayload {
         resume_label: if zh { "继续" } else { "Resume" }.to_string(),
         rest_now_label: if zh { "立即休息" } else { "Rest now" }.to_string(),
         skip_label: if zh { "跳过本次休息" } else { "Skip break" }.to_string(),
+        // Preview: one-shot "Postpone" action (blank hides it).
+        postpone_label: match &snap.phase {
+            Phase::Preview {
+                can_postpone: true,
+                trial: false,
+                ..
+            } => if zh { "推迟一下" } else { "Later" }.to_string(),
+            _ => String::new(),
+        },
+        // Preview and postponed countdown both offer "Rest now" from the shade.
+        rest_now_action: matches!(snap.phase, Phase::Preview { trial: false, .. })
+            || (snap.postponed.is_some() && snap.status == GlobalStatus::Active),
         minimal: !snap.config.mobile_status_card,
     }
 }
@@ -190,6 +214,7 @@ pub fn build_system_overlay_payload(snap: &AppSnapshot) -> SystemOverlayPayload 
                 remaining_sec,
                 total_sec,
                 trial,
+                ..
             } => (
                 "preview",
                 match kind {
@@ -298,6 +323,35 @@ pub fn build_system_overlay_payload(snap: &AppSnapshot) -> SystemOverlayPayload 
         (false, false) => format!("{}s · Eye break", remaining_sec),
     };
 
+    let can_postpone = matches!(
+        snap.phase,
+        Phase::Preview {
+            can_postpone: true,
+            ..
+        }
+    );
+    let skip_hold_ms = snap.skip_hold_ms.max(1);
+    let today_skipped = snap.stats.short_skipped + snap.stats.long_skipped;
+    let skip_hold_text = if skip_hold_ms > SKIP_HOLD_TIERS_MS[0] {
+        let secs = (skip_hold_ms + 500) / 1000;
+        if zh {
+            format!("长按 {} 秒跳过", secs)
+        } else {
+            format!("Hold {}s to skip", secs)
+        }
+    } else if zh {
+        "长按跳过".to_string()
+    } else {
+        "Hold to skip".to_string()
+    };
+    let skip_holding_text = match (zh, today_skipped) {
+        (true, 0) => "继续按住…".to_string(),
+        (true, n) => format!("继续按住… · 今日已跳过 {} 次", n),
+        (false, 0) => "Keep holding…".to_string(),
+        (false, 1) => "Keep holding… · 1 skip today".to_string(),
+        (false, n) => format!("Keep holding… · {} skips today", n),
+    };
+
     SystemOverlayPayload {
         enabled,
         phase_type: phase_type.to_string(),
@@ -314,12 +368,21 @@ pub fn build_system_overlay_payload(snap: &AppSnapshot) -> SystemOverlayPayload 
         subtitle_text,
         breath_text,
         extend_text: "+1m".to_string(),
-        skip_hold_text: if zh { "长按跳过" } else { "Hold to skip" }.to_string(),
-        skip_holding_text: if zh { "继续按住…" } else { "Keep holding…" }.to_string(),
+        skip_hold_text,
+        skip_holding_text,
         skip_trial_text: if zh { "跳过" } else { "Skip" }.to_string(),
+        skip_hold_ms,
         show_capsule: snap.config.show_capsule,
         capsule_text,
         capsule_rest_now_text: if zh { "立即休息" } else { "Rest now" }.to_string(),
+        capsule_postpone_text: if !can_postpone {
+            ""
+        } else if zh {
+            "推迟一下"
+        } else {
+            "Later"
+        }
+        .to_string(),
         // The shade "Skip" action only exists on the full status card.
         skip_hint_text: if !snap.config.mobile_status_card {
             ""

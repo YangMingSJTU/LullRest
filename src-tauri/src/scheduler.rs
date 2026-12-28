@@ -235,6 +235,10 @@ impl AppScheduler {
         self.dispatch(app, StateEvent::ExtendRest { extra_sec });
     }
 
+    pub fn postpone_break(&self, app: &AppHandle) {
+        self.dispatch(app, StateEvent::PostponeBreak);
+    }
+
     pub fn toggle_pause(&self, app: &AppHandle) {
         self.dispatch(app, StateEvent::TogglePause);
     }

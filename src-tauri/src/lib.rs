@@ -91,6 +91,11 @@ fn extend_rest(app: AppHandle, scheduler: State<'_, AppScheduler>, extra_sec: u3
 }
 
 #[tauri::command]
+fn postpone_break(app: AppHandle, scheduler: State<'_, AppScheduler>) {
+    scheduler.postpone_break(&app);
+}
+
+#[tauri::command]
 fn toggle_pause(app: AppHandle, scheduler: State<'_, AppScheduler>) {
     scheduler.toggle_pause(&app);
 }
@@ -363,6 +368,7 @@ pub fn run() {
             trigger_rest_now,
             skip_rest,
             extend_rest,
+            postpone_break,
             toggle_pause,
             resume_timer,
             reset_timer,

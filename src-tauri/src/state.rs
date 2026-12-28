@@ -14,6 +14,13 @@ pub const SCIENTIFIC_PREVIEW_DURATION_SEC: u32 = 15;
 pub const SCIENTIFIC_SNOOZE_DURATION_MIN: u32 = 5;
 pub const SCIENTIFIC_GUARD_SECONDS: u32 = 0;
 
+// One-shot pre-break postpone: lets the user wrap up the current task once per break.
+pub const POSTPONE_SHORT_SEC: u32 = 60;
+pub const POSTPONE_LONG_SEC: u32 = 120;
+
+// Escalating hold-to-skip friction keyed by consecutive skips (capped so emergencies can still exit).
+pub const SKIP_HOLD_TIERS_MS: [u32; 3] = [1500, 3000, 5000];
+
 pub const LOCK_SHORT_RESET_SEC: u32 = 60; // 1 min screen lock / screensaver -> reset 20m eye timer
 pub const LOCK_LONG_RESET_SEC: u32 = 300; // 5 min screen lock / screensaver -> also reset 60m cycle
 pub const IDLE_FREEZE_SEC: u32 = 180; // 3 min soft desktop idle -> freeze & backdate focus time without reset
@@ -85,6 +92,12 @@ pub enum Phase {
         total_sec: u32,
         #[serde(default)]
         trial: bool,
+        /// Whether the one-shot postpone is still available for this break.
+        #[serde(rename = "canPostpone", default)]
+        can_postpone: bool,
+        /// Postpone length for this break kind (60s short / 120s long).
+        #[serde(rename = "postponeSec", default)]
+        postpone_sec: u32,
     },
     Resting {
         kind: BreakKind,
@@ -212,6 +225,17 @@ pub struct TodayStats {
     pub long_completed: u32,
     pub long_skipped: u32,
     pub active_focus_sec: u32,
+    pub short_postponed: u32,
+    pub long_postponed: u32,
+}
+
+/// Countdown shown by the capsule while a postponed break is pending (including its final preview).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PostponeInfo {
+    pub kind: BreakKind,
+    pub remaining_sec: u32,
+    pub total_sec: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -231,6 +255,8 @@ pub struct AppSnapshot {
     pub monitor_count: usize,
     pub chime_seq: u64,
     pub stats: TodayStats,
+    pub postponed: Option<PostponeInfo>,
+    pub skip_hold_ms: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -282,6 +308,8 @@ pub struct RuntimeState {
     pub short_cycle_count: u32,
     pub paused: bool,
     pub saved_at_epoch_ms: u64,
+    pub postpone_used: bool,
+    pub consecutive_skips: u32,
 }
 
 pub const EVENT_STATE_CHANGED: &str = "lullrest://state";
