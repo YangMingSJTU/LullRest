@@ -2,13 +2,15 @@ import { useEffect, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Pause, Play, Power, RotateCcw, Settings, Sparkles, Timer } from "lucide-react";
 
-import { useAppSnapshot, useSyncTheme } from "../shared/hooks";
+import { useAppSnapshot, useSyncTheme, useUpdateStatus } from "../shared/hooks";
 import { getMessages, resolveLanguage } from "../shared/i18n";
 import { presentAppState } from "../shared/statePresenter";
 import { SmoothRing } from "../shared/TickDial";
+import { hasPendingUpdate } from "../shared/types";
 
 export function TrayMenuApp() {
   const [snapshot] = useAppSnapshot();
+  const [updateStatus] = useUpdateStatus();
   useSyncTheme(snapshot?.config.theme ?? "system");
 
   useEffect(() => {
@@ -34,6 +36,10 @@ export function TrayMenuApp() {
 
   const presented = presentAppState(snapshot, t);
   const { paused } = snapshot;
+  const updateBadge =
+    hasPendingUpdate(updateStatus) && updateStatus?.version
+      ? t.trayUpdateAvailable(updateStatus.version)
+      : null;
 
   return (
     <div
@@ -115,7 +121,10 @@ export function TrayMenuApp() {
         <MenuRow
           icon={<Timer size={13.5} strokeWidth={1.85} />}
           label={t.trayOpenApp}
-          onClick={() => void invoke("open_main_page", { page: "home" })}
+          badge={updateBadge}
+          onClick={() =>
+            void invoke("open_main_page", { page: updateBadge ? "about" : "home" })
+          }
         />
         <MenuRow
           icon={<Settings size={13.5} strokeWidth={1.85} />}
@@ -141,11 +150,14 @@ function MenuRow({
   icon,
   label,
   danger = false,
+  badge = null,
   onClick,
 }: {
   icon: React.ReactNode;
   label: string;
   danger?: boolean;
+  /** Right-aligned hint with a red dot (e.g. "v0.2.5 available"). */
+  badge?: string | null;
   onClick: () => void;
 }) {
   return (
@@ -160,6 +172,12 @@ function MenuRow({
     >
       <span className={danger ? "opacity-85" : "text-[var(--text-secondary)]"}>{icon}</span>
       <span>{label}</span>
+      {badge && (
+        <span className="ml-auto inline-flex min-w-0 items-center gap-1 text-[10.5px] text-[var(--text-tertiary)]">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#F54A45]" />
+          <span className="truncate">{badge}</span>
+        </span>
+      )}
     </button>
   );
 }

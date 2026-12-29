@@ -28,7 +28,11 @@
 | **macOS** | Intel 芯片 Mac (x64) | [**下载 DMG (x64)**](https://github.com/YangMingSJTU/LullRest/releases/latest/download/LullRest-macOS-Intel.dmg) |
 | **Android** | Android 9+ 手机 / 平板 / 折叠屏 (arm64) | [**下载 APK (arm64)**](https://github.com/YangMingSJTU/LullRest/releases/latest/download/LullRest-Android-arm64.apk) |
 
-> 查看完整更新日志与历史版本：[Releases Latest](https://github.com/YangMingSJTU/LullRest/releases/latest)
+> 查看完整更新日志：[CHANGELOG.md](CHANGELOG.md) · 历史版本：[Releases](https://github.com/YangMingSJTU/LullRest/releases)
+>
+> **应用内更新（桌面端 v0.2.5 起）**：启动后会在后台检查新版本，有更新时「关于」与托盘菜单出现小红点；在「关于 → 检查更新」中一键下载（签名校验）并「安装并重启」。Windows 会先静默卸载旧版（保留配置、统计、开机自启与快捷方式）再静默安装。
+>
+> **Windows 静默安装**：`LullRest-Windows-x64-setup.exe /S`（仅当前用户安装，无需管理员权限）。
 >
 > **macOS 提示“「LullRest.app」已损坏，无法打开”**：并非文件损坏，而是开源版本未配置 Apple 商业签名与公证，系统对浏览器下载文件默认附加了隔离标记（Gatekeeper）。将 `LullRest.app` 拖入「应用程序」后，在终端执行一次以下指令即可正常打开：
 > ```bash

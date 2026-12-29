@@ -141,6 +141,43 @@ export const EVENT_STATE_TRANSITION = "lullrest://transition";
 export const EVENT_NAVIGATE = "lullrest://navigate";
 export const EVENT_ESC_HOLD = "lullrest://esc-hold";
 export const EVENT_PERMISSIONS_CHANGED = "lullrest://permissions-changed";
+export const EVENT_UPDATE_STATUS = "lullrest://update";
+
+export type UpdatePhase =
+  | "idle"
+  | "checking"
+  | "upToDate"
+  | "available"
+  | "downloading"
+  | "ready"
+  | "installing"
+  | "error";
+
+export interface UpdateStatus {
+  phase: UpdatePhase;
+  currentVersion: string;
+  /** Newer version without leading `v`. */
+  version: string | null;
+  notes: string | null;
+  downloaded: number;
+  total: number | null;
+  error: string | null;
+  justUpdatedFrom: string | null;
+  /** Desktop installs inside the app; mobile opens the APK download link. */
+  inAppInstall: boolean;
+}
+
+/** A newer version is known (badge-worthy). */
+export function hasPendingUpdate(status: UpdateStatus | null): boolean {
+  if (!status) return false;
+  return (
+    status.phase === "available" ||
+    status.phase === "downloading" ||
+    status.phase === "ready" ||
+    status.phase === "installing" ||
+    (status.phase === "error" && Boolean(status.version))
+  );
+}
 
 export function formatMmSs(sec: number): string {
   const safe = Math.max(0, Math.floor(sec));

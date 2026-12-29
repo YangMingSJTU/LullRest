@@ -56,6 +56,10 @@ jobs:
         run: npm ci
 
       - name: Build Tauri installer
+        env:
+          # Signs updater artifacts (NSIS setup.exe / macOS .app.tar.gz) for in-app updates
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npx tauri build ${{ matrix.args }}
 
       - name: Stage Windows installer
@@ -65,10 +69,15 @@ jobs:
           New-Item -ItemType Directory -Force -Path release-assets | Out-Null
           $exe = Get-ChildItem "src-tauri/target/release/bundle/nsis/*_x64-setup.exe" | Select-Object -First 1
           Copy-Item $exe.FullName "release-assets/LullRest-Windows-x64-setup.exe" -Force
+          # Updater signature (covers the installer bytes, so the rename is safe)
+          Copy-Item "$($exe.FullName).sig" "release-assets/LullRest-Windows-x64-setup.exe.sig" -Force
 
       - name: Stage macOS installer
         if: matrix.platform == 'macos-latest'
         shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           mkdir -p release-assets dmg-stage
           APP_PATH="src-tauri/target/${{ matrix.rust_target }}/release/bundle/macos/LullRest.app"
@@ -77,11 +86,17 @@ jobs:
           cp -R "$APP_PATH" dmg-stage/LullRest.app
           ln -s /Applications dmg-stage/Applications
           if [ "${{ matrix.rust_target }}" = "aarch64-apple-darwin" ]; then
-            OUT_DMG="release-assets/LullRest-macOS-AppleSilicon.dmg"
+            BASE_NAME="LullRest-macOS-AppleSilicon"
           else
-            OUT_DMG="release-assets/LullRest-macOS-Intel.dmg"
+            BASE_NAME="LullRest-macOS-Intel"
           fi
-          hdiutil create -volname "LullRest" -srcfolder dmg-stage -ov -format UDZO "$OUT_DMG"
+          hdiutil create -volname "LullRest" -srcfolder dmg-stage -ov -format UDZO "release-assets/${BASE_NAME}.dmg"
+
+          # In-app updater bundle: re-pack the ad-hoc signed .app and sign it for the updater
+          UPDATER_TGZ="release-assets/${BASE_NAME}.app.tar.gz"
+          tar -czf "$UPDATER_TGZ" -C "$(dirname "$APP_PATH")" LullRest.app
+          npx tauri signer sign "$UPDATER_TGZ"
+          test -f "${UPDATER_TGZ}.sig"
 
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
@@ -159,7 +174,11 @@ jobs:
               --out "$OUT_APK" \
               "$RAW_APK"
           else
-            # Fallback to ephemeral self-signed keystore so APK installs cleanly on Android devices
+            if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+              echo "::error::ANDROID_KEYSTORE_* secrets are required for tagged releases (a changing signature breaks APK upgrades)."
+              exit 1
+            fi
+            # Manual dry runs only: ephemeral self-signed keystore so the APK still installs
             keytool -genkeypair -v -keystore debug-release.keystore \
               -storepass android -alias lullrest -keypass android \
               -keyalg RSA -keysize 2048 -validity 10000 \
@@ -185,11 +204,58 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository (CHANGELOG for release notes)
+        uses: actions/checkout@v4
+
       - name: Download built installers
         uses: actions/download-artifact@v4
         with:
           path: release-assets
           merge-multiple: true
+
+      - name: Generate updater manifest (latest.json)
+        run: |
+          set -euo pipefail
+          TAG="${{ github.ref_name }}"
+          VERSION="${TAG#v}"
+          BASE="https://github.com/${{ github.repository }}/releases/download/${TAG}"
+
+          # Release notes = this version's section of CHANGELOG.md ("## v0.2.5 ..." until next "## ")
+          awk -v tag="$TAG" '
+            $0 ~ "^## " tag "([[:space:]]|$)" { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md | sed -e '/./,$!d' > changelog_section.md || true
+          if [ ! -s changelog_section.md ]; then
+            echo "- 性能与稳定性改进" > changelog_section.md
+          fi
+
+          sig() { cat "release-assets/$1.sig"; }
+          jq -n \
+            --arg version "$VERSION" \
+            --arg notes "$(cat changelog_section.md)" \
+            --arg pub_date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg win_url "$BASE/LullRest-Windows-x64-setup.exe" \
+            --arg win_sig "$(sig LullRest-Windows-x64-setup.exe)" \
+            --arg arm_url "$BASE/LullRest-macOS-AppleSilicon.app.tar.gz" \
+            --arg arm_sig "$(sig LullRest-macOS-AppleSilicon.app.tar.gz)" \
+            --arg x64_url "$BASE/LullRest-macOS-Intel.app.tar.gz" \
+            --arg x64_sig "$(sig LullRest-macOS-Intel.app.tar.gz)" \
+            '{
+              version: $version,
+              notes: $notes,
+              pub_date: $pub_date,
+              platforms: {
+                "windows-x86_64": { signature: $win_sig, url: $win_url },
+                "darwin-aarch64": { signature: $arm_sig, url: $arm_url },
+                "darwin-x86_64":  { signature: $x64_sig, url: $x64_url }
+              }
+            }' > release-assets/latest.json
+
+          # Signatures are embedded in latest.json; keep the release page clean
+          mkdir -p updater-signatures
+          mv release-assets/*.sig updater-signatures/
+          cat release-assets/latest.json
 
       - name: Publish GitHub Release with core installers
         env:
@@ -197,22 +263,27 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           TAG="${{ github.ref_name }}"
-          printf '%s\n' \
-            "## 轻息 · LullRest ${TAG}" \
-            "" \
-            "### 安装包下载" \
-            '- **Windows (x64)**：`LullRest-Windows-x64-setup.exe`' \
-            '- **macOS (Apple Silicon M1–M4)**：`LullRest-macOS-AppleSilicon.dmg`' \
-            '- **macOS (Intel)**：`LullRest-macOS-Intel.dmg`' \
-            '- **Android (arm64 手机 / 平板)**：`LullRest-Android-arm64.apk`' \
-            "" \
-            '> **macOS 提示“已损坏，无法打开”**：并非文件损坏，而是开源版未配置 Apple 商业签名公证。将 `LullRest.app` 拖入「应用程序」后，在终端执行一次即可正常打开：' \
-            '> `xattr -cr /Applications/LullRest.app`' \
-            > release_notes.md
+          {
+            echo "## 轻息 · LullRest ${TAG}"
+            echo ""
+            echo "### 更新内容"
+            cat changelog_section.md
+            echo ""
+            echo "### 安装包下载"
+            echo '- **Windows (x64)**：`LullRest-Windows-x64-setup.exe`（支持 `/S` 静默安装）'
+            echo '- **macOS (Apple Silicon M1–M4)**：`LullRest-macOS-AppleSilicon.dmg`'
+            echo '- **macOS (Intel)**：`LullRest-macOS-Intel.dmg`'
+            echo '- **Android (arm64 手机 / 平板)**：`LullRest-Android-arm64.apk`'
+            echo ""
+            echo '> 桌面端 v0.2.5 起支持应用内一键更新（「关于 → 检查更新」），`*.app.tar.gz` 与 `latest.json` 供应用内更新使用，无需手动下载。'
+            echo '>'
+            echo '> **macOS 首次安装提示“已损坏，无法打开”**：并非文件损坏，而是开源版未配置 Apple 商业签名公证。将 `LullRest.app` 拖入「应用程序」后，在终端执行一次即可正常打开：'
+            echo '> `xattr -cr /Applications/LullRest.app`'
+          } > release_notes.md
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-assets/* --clobber
-            gh release edit "$TAG" --latest
+            gh release edit "$TAG" --notes-file release_notes.md --latest
           else
             gh release create "$TAG" release-assets/* \
               --title "轻息 · LullRest ${TAG}" \

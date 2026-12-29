@@ -1,55 +1,49 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowUpRight, Code2, ExternalLink, MessageSquare, RefreshCw } from "lucide-react";
+import {
+  ArrowUpRight,
+  Code2,
+  Download,
+  ExternalLink,
+  MessageSquare,
+  RefreshCw,
+  RotateCw,
+} from "lucide-react";
 
 import { Messages } from "../shared/i18n";
+import { hasPendingUpdate, UpdateStatus } from "../shared/types";
 import { BrandMark, SettingsCard } from "./components";
 
 const REPO_URL = "https://github.com/YangMingSJTU/LullRest";
 const RELEASES_LATEST_URL = "https://github.com/YangMingSJTU/LullRest/releases/latest";
+const ANDROID_APK_URL =
+  "https://github.com/YangMingSJTU/LullRest/releases/latest/download/LullRest-Android-arm64.apk";
 const ISSUES_URL = "https://github.com/YangMingSJTU/LullRest/issues";
 
-type UpdateState =
-  | { kind: "idle" }
-  | { kind: "checking" }
-  | { kind: "upToDate" }
-  | { kind: "available"; version: string }
-  | { kind: "error" };
-
-function parseSemver(ver: string): number[] {
-  return ver
-    .replace(/^v/i, "")
-    .split(".")
-    .map((part) => {
-      const num = parseInt(part, 10);
-      return Number.isFinite(num) ? num : 0;
-    });
-}
-
-function isNewerVersion(remoteTag: string, currentVer: string): boolean {
-  const remote = parseSemver(remoteTag);
-  const current = parseSemver(currentVer);
-  const len = Math.max(remote.length, current.length);
-  for (let i = 0; i < len; i++) {
-    const r = remote[i] ?? 0;
-    const c = current[i] ?? 0;
-    if (r > c) return true;
-    if (r < c) return false;
-  }
-  return false;
+/** Release notes come from CHANGELOG Markdown; render as plain lines. */
+function plainNotes(md: string): string {
+  return md
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^#{1,6}\s*/, "").replace(/\*\*(.+?)\*\*/g, "$1"))
+    .join("\n")
+    .trim();
 }
 
 export function AboutView({
   t,
   debugEnabled,
   onUnlockDebug,
+  update,
+  isResting,
 }: {
   t: Messages;
   debugEnabled: boolean;
   onUnlockDebug: () => void;
+  update: UpdateStatus | null;
+  isResting: boolean;
 }) {
   const [version, setVersion] = useState("0.2.4");
-  const [updateState, setUpdateState] = useState<UpdateState>({ kind: "idle" });
+  const [actionError, setActionError] = useState(false);
   const tapCountRef = useRef(0);
   const lastTapMsRef = useRef(0);
   const mountedRef = useRef(true);
@@ -86,31 +80,39 @@ export function AboutView({
     void invoke("open_external_url", { url }).catch(() => {});
   };
 
-  const handleUpdateClick = () => {
-    if (updateState.kind === "available" || updateState.kind === "error") {
+  const phase = update?.phase ?? "idle";
+  const pending = hasPendingUpdate(update);
+  const newVersion = update?.version ? `v${update.version}` : "";
+  const pct =
+    update && update.total && update.total > 0
+      ? Math.min(100, Math.round((update.downloaded / update.total) * 100))
+      : null;
+
+  const handleCheckClick = () => {
+    if (phase === "checking" || pending) return;
+    if (phase === "error") {
       openUrl(RELEASES_LATEST_URL);
       return;
     }
-    if (updateState.kind === "checking") return;
+    setActionError(false);
+    void invoke("check_for_update").catch(() => {});
+  };
 
-    setUpdateState({ kind: "checking" });
-    void invoke<string>("check_latest_version")
-      .then((rawTag) => {
-        if (!mountedRef.current) return;
-        const tag = rawTag.trim();
-        if (!tag) throw new Error("Empty tag");
-        if (isNewerVersion(tag, version)) {
-          setUpdateState({ kind: "available", version: tag.startsWith("v") ? tag : `v${tag}` });
-        } else {
-          setUpdateState({ kind: "upToDate" });
-        }
-      })
-      .catch((err) => {
-        console.warn("[LullRest] Update check failed:", err);
-        if (mountedRef.current) {
-          setUpdateState({ kind: "error" });
-        }
-      });
+  const handleUpdateNow = () => {
+    setActionError(false);
+    if (update && !update.inAppInstall) {
+      openUrl(ANDROID_APK_URL);
+      return;
+    }
+    void invoke("download_update").catch(() => setActionError(true));
+  };
+
+  const handleInstall = () => {
+    if (isResting) return;
+    setActionError(false);
+    void invoke("install_update").catch(() => {
+      if (mountedRef.current) setActionError(true);
+    });
   };
 
   const rhythmCards = [
@@ -220,7 +222,7 @@ export function AboutView({
           <SettingsCard>
             <button
               type="button"
-              onClick={handleUpdateClick}
+              onClick={handleCheckClick}
               className="flex min-h-[48px] w-full items-center justify-between px-4 text-left transition hover:bg-[var(--card-bg-hover)] md:min-h-[42px]"
             >
               <span className="inline-flex items-center gap-2.5 text-[13.5px] text-[var(--text-primary)] md:text-[12.5px]">
@@ -228,33 +230,33 @@ export function AboutView({
                   size={14.5}
                   strokeWidth={1.85}
                   className={`text-[var(--text-secondary)] md:h-3.5 md:w-3.5 ${
-                    updateState.kind === "checking" ? "animate-spin" : ""
+                    phase === "checking" ? "animate-spin" : ""
                   }`}
                 />
                 <span>{t.aboutCheckUpdate}</span>
               </span>
 
               <span className="inline-flex items-center gap-1.5 text-[12.5px] md:text-[12px]">
-                {updateState.kind === "idle" && (
+                {phase === "idle" && (
                   <span className="font-mono text-[12px] text-[var(--text-tertiary)] md:text-[11.5px]">
                     v{version}
                   </span>
                 )}
-                {updateState.kind === "checking" && (
+                {phase === "checking" && (
                   <span className="text-[var(--text-tertiary)]">{t.aboutChecking}</span>
                 )}
-                {updateState.kind === "upToDate" && (
+                {phase === "upToDate" && (
                   <span className="font-medium text-emerald-600 dark:text-emerald-400">
                     {t.aboutUpToDate}
                   </span>
                 )}
-                {updateState.kind === "available" && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--btn-primary-bg)] px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--btn-primary-text)] md:text-[11px]">
-                    <span>{t.aboutUpdateAvailable(updateState.version)}</span>
-                    <ExternalLink size={11} />
+                {pending && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--btn-primary-bg)] px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--btn-primary-text)] md:text-[11px]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#F54A45]" />
+                    <span>{t.aboutUpdateAvailable(newVersion)}</span>
                   </span>
                 )}
-                {updateState.kind === "error" && (
+                {phase === "error" && !pending && (
                   <span className="inline-flex items-center gap-1 text-[var(--text-secondary)]">
                     <span>{t.aboutUpdateCheckFailed}</span>
                     <ExternalLink size={11.5} />
@@ -262,6 +264,95 @@ export function AboutView({
                 )}
               </span>
             </button>
+
+            {pending && update && (
+              <div className="flex flex-col gap-2.5 px-4 pt-1 pb-3.5">
+                {update.notes && (
+                  <div>
+                    <div className="mb-1 text-[11.5px] font-medium text-[var(--text-tertiary)] md:text-[11px]">
+                      {t.aboutWhatsNew}
+                    </div>
+                    <div className="max-h-[120px] overflow-y-auto whitespace-pre-line text-[12.5px] leading-relaxed text-[var(--text-secondary)] md:text-[12px]">
+                      {plainNotes(update.notes)}
+                    </div>
+                  </div>
+                )}
+
+                {phase === "downloading" && (
+                  <div className="flex flex-col gap-1.5">
+                    <div className="h-[4px] w-full overflow-hidden rounded-full bg-[var(--ring-track)]">
+                      <div
+                        className="h-full rounded-full bg-[var(--btn-primary-bg)] transition-[width] duration-200"
+                        style={{ width: `${pct ?? 8}%` }}
+                      />
+                    </div>
+                    <span className="text-[12px] text-[var(--text-tertiary)] md:text-[11.5px]">
+                      {t.aboutDownloading(pct)}
+                    </span>
+                  </div>
+                )}
+
+                {(phase === "error" || actionError) && (
+                  <span className="text-[12px] text-[#F54A45] md:text-[11.5px]">
+                    {t.aboutUpdateFailed}
+                  </span>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {phase === "available" && (
+                    <button
+                      type="button"
+                      onClick={handleUpdateNow}
+                      className="lull-btn-primary inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium md:py-1 md:text-[12px]"
+                    >
+                      <Download size={13} strokeWidth={2} />
+                      <span>{update.inAppInstall ? t.aboutUpdateNow : t.aboutDownloadApk}</span>
+                    </button>
+                  )}
+                  {phase === "ready" && (
+                    <button
+                      type="button"
+                      onClick={handleInstall}
+                      disabled={isResting}
+                      className="lull-btn-primary inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium disabled:cursor-not-allowed disabled:opacity-50 md:py-1 md:text-[12px]"
+                    >
+                      <RotateCw size={13} strokeWidth={2} />
+                      <span>{t.aboutInstallRestart}</span>
+                    </button>
+                  )}
+                  {phase === "ready" && isResting && (
+                    <span className="text-[12px] text-[var(--text-tertiary)] md:text-[11.5px]">
+                      {t.aboutInstallAfterBreak}
+                    </span>
+                  )}
+                  {phase === "installing" && (
+                    <span className="text-[12px] text-[var(--text-tertiary)] md:text-[11.5px]">
+                      {t.aboutInstalling}
+                    </span>
+                  )}
+                  {phase === "error" && (
+                    <button
+                      type="button"
+                      onClick={handleUpdateNow}
+                      className="lull-btn-primary inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium md:py-1 md:text-[12px]"
+                    >
+                      <RotateCw size={13} strokeWidth={2} />
+                      <span>{t.aboutRetry}</span>
+                    </button>
+                  )}
+                  {(phase === "error" || actionError) && (
+                    <button
+                      type="button"
+                      onClick={() => openUrl(RELEASES_LATEST_URL)}
+                      className="inline-flex items-center gap-1 text-[12px] text-[var(--text-secondary)] underline-offset-2 hover:underline md:text-[11.5px]"
+                    >
+                      <span>{t.aboutBrowserDownload}</span>
+                      <ExternalLink size={11} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
 
             <button
               type="button"

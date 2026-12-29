@@ -2,12 +2,17 @@ import { type MouseEvent, useCallback, useEffect, useMemo, useState } from "reac
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { Minus, Moon, ShieldAlert, Sun, X } from "lucide-react";
+import { Minus, Moon, ShieldAlert, Sparkles, Sun, X } from "lucide-react";
 
 import { DebugView } from "../debug/DebugView";
 import { useDebugSnapshot } from "../debug/useDebugSnapshot";
 import { CapsuleBar } from "../shared/CapsuleBar";
-import { useAppSnapshot, usePlatformCapabilities, useSyncTheme } from "../shared/hooks";
+import {
+  useAppSnapshot,
+  usePlatformCapabilities,
+  useSyncTheme,
+  useUpdateStatus,
+} from "../shared/hooks";
 import { getMessages, resolveLanguage } from "../shared/i18n";
 import { OverlayStage } from "../shared/OverlayStage";
 import { presentAppState } from "../shared/statePresenter";
@@ -15,6 +20,7 @@ import {
   AppConfig,
   EVENT_NAVIGATE,
   EVENT_PERMISSIONS_CHANGED,
+  hasPendingUpdate,
   MobilePermissions,
 } from "../shared/types";
 import { AboutView } from "./AboutView";
@@ -32,6 +38,7 @@ export function App() {
   const [page, setPage] = useState<NavPage>("home");
   const [autostart, setAutostart] = useState(false);
   const [mobilePerms, setMobilePerms] = useState<MobilePermissions | null>(null);
+  const [updateStatus] = useUpdateStatus();
 
   const isDark = useSyncTheme(snapshot?.config.theme ?? "system");
 
@@ -275,6 +282,7 @@ export function App() {
       <TopTabButton
         active={page === "about"}
         label={t.navAbout}
+        dot={hasPendingUpdate(updateStatus) && page !== "about"}
         onClick={() => setPage("about")}
       />
       {debug.enabled && (
@@ -388,6 +396,38 @@ export function App() {
         </div>
       )}
 
+      {/* One-time "updated to vX" notice after an upgrade */}
+      {updateStatus?.justUpdatedFrom && (
+        <div className="relative z-10 mx-auto w-full max-w-[780px] px-4 pb-1.5 md:px-7">
+          <div className="lull-card flex items-center justify-between gap-2.5 rounded-[12px] px-3.5 py-2 text-[13px] md:text-[12px]">
+            <span className="flex min-w-0 items-center gap-2 text-[var(--text-secondary)]">
+              <Sparkles size={15} className="shrink-0 text-emerald-500" />
+              <span className="truncate">{t.updatedNotice(updateStatus.currentVersion)}</span>
+            </span>
+            <span className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() =>
+                  void invoke("open_external_url", {
+                    url: `https://github.com/YangMingSJTU/LullRest/releases/tag/v${updateStatus.currentVersion}`,
+                  }).catch(() => {})
+                }
+                className="rounded-full px-2.5 py-1 text-[12.5px] font-medium text-[var(--text-primary)] transition hover:bg-[var(--btn-ghost-hover)] md:text-[11.5px]"
+              >
+                {t.updatedNoticeView}
+              </button>
+              <button
+                type="button"
+                onClick={() => void invoke("dismiss_update_notice").catch(() => {})}
+                className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--text-tertiary)] transition hover:bg-[var(--btn-ghost-hover)] hover:text-[var(--text-primary)]"
+              >
+                <X size={13} strokeWidth={1.85} />
+              </button>
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* Main Content */}
       <div className="relative z-10 flex min-h-0 flex-1 flex-col">
         {page === "home" ? (
@@ -420,6 +460,12 @@ export function App() {
           <AboutView
             t={t}
             debugEnabled={debug.enabled}
+            update={updateStatus}
+            isResting={
+              snapshot?.phase.type === "preview" ||
+              snapshot?.phase.type === "resting" ||
+              snapshot?.phase.type === "dismissing"
+            }
             onUnlockDebug={() => {
               void setDebugMode(true).then((snap) => {
                 if (snap?.enabled) {

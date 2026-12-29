@@ -13,22 +13,28 @@ export function TopTabButton({
   active,
   label,
   onClick,
+  dot = false,
 }: {
   active: boolean;
   label: string;
   onClick: () => void;
+  /** Small red badge (e.g. a new version is available). */
+  dot?: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`shrink-0 whitespace-nowrap rounded-full px-4.5 py-2 text-[13.5px] font-medium transition md:px-3.5 md:py-[5px] md:text-[12.5px] ${
+      className={`relative shrink-0 whitespace-nowrap rounded-full px-4.5 py-2 text-[13.5px] font-medium transition md:px-3.5 md:py-[5px] md:text-[12.5px] ${
         active
           ? "bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] shadow-xs"
           : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
       }`}
     >
       {label}
+      {dot && (
+        <span className="absolute top-1 right-1.5 h-1.5 w-1.5 rounded-full bg-[#F54A45] md:top-[3px] md:right-1" />
+      )}
     </button>
   );
 }

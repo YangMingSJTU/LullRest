@@ -1,5 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
 use crate::state::{AppConfig, RuntimeState, TodayStats};
@@ -8,6 +10,7 @@ use crate::system;
 const CONFIG_FILE: &str = "config.json";
 const STATS_FILE: &str = "stats.json";
 const RUNTIME_FILE: &str = "runtime_state.json";
+const META_FILE: &str = "app_meta.json";
 
 fn data_dir(app: &AppHandle) -> Option<PathBuf> {
     let dir = app.path().app_data_dir().ok()?;
@@ -90,5 +93,32 @@ pub fn save_runtime_state(app: &AppHandle, state: &RuntimeState) {
     let path = dir.join(RUNTIME_FILE);
     if let Ok(json) = serde_json::to_string_pretty(state) {
         write_atomic(&path, &json);
+    }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct AppMeta {
+    last_version: Option<String>,
+}
+
+/// Version that last ran on this machine (used to show a one-time "updated to vX" notice).
+pub fn load_last_version(app: &AppHandle) -> Option<String> {
+    data_dir(app)
+        .map(|d| d.join(META_FILE))
+        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|raw| serde_json::from_str::<AppMeta>(&raw).ok())
+        .and_then(|m| m.last_version)
+}
+
+pub fn save_last_version(app: &AppHandle, version: &str) {
+    let Some(dir) = data_dir(app) else {
+        return;
+    };
+    let meta = AppMeta {
+        last_version: Some(version.to_string()),
+    };
+    if let Ok(json) = serde_json::to_string_pretty(&meta) {
+        write_atomic(&dir.join(META_FILE), &json);
     }
 }

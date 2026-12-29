@@ -170,6 +170,19 @@ export interface Messages {
   aboutUpToDate: string;
   aboutUpdateAvailable: (ver: string) => string;
   aboutUpdateCheckFailed: string;
+  aboutUpdateNow: string;
+  aboutDownloadApk: string;
+  aboutDownloading: (pct: number | null) => string;
+  aboutInstallRestart: string;
+  aboutInstalling: string;
+  aboutInstallAfterBreak: string;
+  aboutUpdateFailed: string;
+  aboutRetry: string;
+  aboutBrowserDownload: string;
+  aboutWhatsNew: string;
+  updatedNotice: (ver: string) => string;
+  updatedNoticeView: string;
+  trayUpdateAvailable: (ver: string) => string;
   aboutGithub: string;
   aboutFeedback: string;
   aboutLicenseFooter: string;
@@ -320,6 +333,19 @@ const zh: Messages = {
   aboutUpToDate: "已是最新版本",
   aboutUpdateAvailable: (ver) => `发现新版本 ${ver}`,
   aboutUpdateCheckFailed: "检查失败 · 前往查看",
+  aboutUpdateNow: "立即更新",
+  aboutDownloadApk: "下载更新",
+  aboutDownloading: (pct) => (pct === null ? "下载中…" : `下载中 ${pct}%`),
+  aboutInstallRestart: "安装并重启",
+  aboutInstalling: "正在安装…",
+  aboutInstallAfterBreak: "休息结束后可安装",
+  aboutUpdateFailed: "更新失败",
+  aboutRetry: "重试",
+  aboutBrowserDownload: "浏览器下载",
+  aboutWhatsNew: "更新内容",
+  updatedNotice: (ver) => `已更新到 v${ver}`,
+  updatedNoticeView: "查看更新内容",
+  trayUpdateAvailable: (ver) => `新版本 v${ver}`,
   aboutGithub: "GitHub 项目主页",
   aboutFeedback: "问题反馈与建议",
   aboutLicenseFooter: "© YangMingSJTU · 基于 MIT 协议开源",
@@ -471,6 +497,19 @@ const en: Messages = {
   aboutUpToDate: "Up to date",
   aboutUpdateAvailable: (ver) => `Update ${ver} available`,
   aboutUpdateCheckFailed: "Failed · Open Releases",
+  aboutUpdateNow: "Update now",
+  aboutDownloadApk: "Download update",
+  aboutDownloading: (pct) => (pct === null ? "Downloading…" : `Downloading ${pct}%`),
+  aboutInstallRestart: "Install & restart",
+  aboutInstalling: "Installing…",
+  aboutInstallAfterBreak: "Available after your break",
+  aboutUpdateFailed: "Update failed",
+  aboutRetry: "Retry",
+  aboutBrowserDownload: "Download in browser",
+  aboutWhatsNew: "What's new",
+  updatedNotice: (ver) => `Updated to v${ver}`,
+  updatedNoticeView: "What's new",
+  trayUpdateAvailable: (ver) => `v${ver} available`,
   aboutGithub: "GitHub Repository",
   aboutFeedback: "Feedback & Issues",
   aboutLicenseFooter: "© YangMingSJTU · Open Source under MIT",

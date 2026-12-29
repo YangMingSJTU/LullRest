@@ -2,7 +2,13 @@ import { Dispatch, SetStateAction, useCallback, useEffect, useRef, useState } fr
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-import { AppSnapshot, EVENT_STATE_CHANGED, PlatformCapabilities } from "./types";
+import {
+  AppSnapshot,
+  EVENT_STATE_CHANGED,
+  EVENT_UPDATE_STATUS,
+  PlatformCapabilities,
+  UpdateStatus,
+} from "./types";
 
 const DEFAULT_DESKTOP_CAPABILITIES: PlatformCapabilities = {
   platform: "windows",
@@ -16,6 +22,36 @@ const DEFAULT_DESKTOP_CAPABILITIES: PlatformCapabilities = {
   supportsSystemOverlay: true,
   supportsLiveCapsule: false,
 };
+
+/**
+ * Subscribes to the backend in-app update manager (check / download progress / ready state).
+ */
+export function useUpdateStatus(): [
+  UpdateStatus | null,
+  Dispatch<SetStateAction<UpdateStatus | null>>,
+] {
+  const [status, setStatus] = useState<UpdateStatus | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    invoke<UpdateStatus>("get_update_status")
+      .then((s) => {
+        if (active) setStatus(s);
+      })
+      .catch(() => {});
+
+    const unlistenPromise = listen<UpdateStatus>(EVENT_UPDATE_STATUS, (event) => {
+      if (active) setStatus(event.payload);
+    });
+
+    return () => {
+      active = false;
+      void unlistenPromise.then((fn) => fn());
+    };
+  }, []);
+
+  return [status, setStatus];
+}
 
 /**
  * Subscribes a WebView window to the authoritative backend snapshot stream.

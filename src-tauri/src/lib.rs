@@ -1,3 +1,4 @@
+mod app_update;
 mod debug;
 mod fsm;
 mod platform;
@@ -17,6 +18,7 @@ use tauri::WindowEvent;
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_opener::OpenerExt;
 
+use app_update::{UpdateManager, UpdateStatus};
 use debug::{DebugHub, DebugSnapshot};
 use scheduler::AppScheduler;
 use state::{AppConfig, AppSnapshot, BreakKind, MobilePermissions, PlatformCapabilities};
@@ -228,6 +230,50 @@ async fn check_latest_version(app: AppHandle) -> Result<String, String> {
 }
 
 #[tauri::command]
+fn get_update_status(updates: State<'_, UpdateManager>) -> UpdateStatus {
+    updates.status()
+}
+
+#[tauri::command]
+async fn check_for_update(app: AppHandle) -> Result<UpdateStatus, String> {
+    let manager = app.state::<UpdateManager>();
+    Ok(manager.check(&app, true).await)
+}
+
+#[tauri::command]
+async fn download_update(app: AppHandle) -> Result<UpdateStatus, String> {
+    #[cfg(desktop)]
+    {
+        let manager = app.state::<UpdateManager>();
+        manager.download(&app).await
+    }
+    #[cfg(mobile)]
+    {
+        let _ = app;
+        Err("In-app download is not supported on mobile".to_string())
+    }
+}
+
+#[tauri::command]
+fn install_update(app: AppHandle) -> Result<(), String> {
+    #[cfg(desktop)]
+    {
+        let manager = app.state::<UpdateManager>();
+        manager.install(&app)
+    }
+    #[cfg(mobile)]
+    {
+        let _ = app;
+        Err("In-app install is not supported on mobile".to_string())
+    }
+}
+
+#[tauri::command]
+fn dismiss_update_notice(app: AppHandle, updates: State<'_, UpdateManager>) -> UpdateStatus {
+    updates.dismiss_notice(&app)
+}
+
+#[tauri::command]
 fn get_debug_snapshot(debug: State<'_, DebugHub>) -> DebugSnapshot {
     debug.snapshot()
 }
@@ -306,6 +352,7 @@ pub fn run() {
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
             Some(vec!["--autostart"]),
@@ -355,6 +402,7 @@ pub fn run() {
             let scheduler = AppScheduler::new_with_data(config, stats, runtime_state, 1);
             app.manage(scheduler);
             app.manage(DebugHub::new());
+            app.manage(UpdateManager::new(handle));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -382,6 +430,11 @@ pub fn run() {
             get_app_version,
             open_external_url,
             check_latest_version,
+            get_update_status,
+            check_for_update,
+            download_update,
+            install_update,
+            dismiss_update_notice,
             get_debug_snapshot,
             set_debug_mode,
             debug_clear_logs,
@@ -434,6 +487,7 @@ pub fn run() {
                         );
                         scheduler.set_monitor_count(&handle, monitor_count);
                         scheduler.start_ticker(handle.clone());
+                        app_update::start_background_checks(handle.clone());
                     });
                 }
 
@@ -444,6 +498,7 @@ pub fn run() {
                         platform::bootstrap_mobile(&handle);
                         let scheduler = handle.state::<AppScheduler>().inner().clone();
                         scheduler.start_ticker(handle.clone());
+                        app_update::start_background_checks(handle.clone());
                     });
                 }
             }
