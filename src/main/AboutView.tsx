@@ -42,7 +42,7 @@ export function AboutView({
   update: UpdateStatus | null;
   isResting: boolean;
 }) {
-  const [version, setVersion] = useState("0.2.4");
+  const [version, setVersion] = useState("0.2.5");
   const [actionError, setActionError] = useState(false);
   const tapCountRef = useRef(0);
   const lastTapMsRef = useRef(0);
